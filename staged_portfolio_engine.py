@@ -1,6 +1,11 @@
 def simulate_staged_portfolio(trades, starting_capital=100000.0, risk_pct=0.005, max_allocation_pct=0.20, max_positions=5):
     import pandas as pd
     from monitoring_engine import monitor_trade
+    import math
+    if not math.isfinite(float(starting_capital)) or float(starting_capital)<=0: raise ValueError('starting_capital must be finite and positive')
+    if not math.isfinite(float(risk_pct)) or float(risk_pct)<=0 or float(risk_pct)>1: raise ValueError('risk_pct must be in (0, 1]')
+    if not math.isfinite(float(max_allocation_pct)) or float(max_allocation_pct)<=0 or float(max_allocation_pct)>1: raise ValueError('max_allocation_pct must be in (0, 1]')
+    if int(max_positions)<1: raise ValueError('max_positions must be at least 1')
     rows=pd.DataFrame(trades)
     empty={'starting_capital':float(starting_capital),'ending_capital':float(starting_capital),'net_pnl':0.0,'return_pct':0.0,'trade_count':0,'win_rate_pct':0.0,'profit_factor':0.0,'max_drawdown_pct':0.0,'skipped_trade_count':0,'method':'Staged OHLC exits; close-marked daily curve; no costs'}
     if rows.empty: return {'summary':empty,'trades':[],'skipped_trades':[],'equity_curve':[]}
@@ -19,9 +24,14 @@ def simulate_staged_portfolio(trades, starting_capital=100000.0, risk_pct=0.005,
         elif len(active)>=int(max_positions): reason='Max concurrent positions reached'
         try: entry=float(row['entry']); stop=float(row['stop'])
         except Exception: entry=stop=0; reason=reason or 'Invalid entry/stop'
-        if not reason and (entry<=0 or stop<=0 or stop>=entry): reason='Invalid entry/stop'
+        if not reason and (not math.isfinite(entry) or not math.isfinite(stop) or entry<=0 or stop<=0 or stop>=entry): reason='Invalid entry/stop'
         path=pd.DataFrame(row.get('staged_bar_path',[]) or [])
         if not reason and (path.empty or not {'Date','Open','High','Low','Close'}.issubset(path.columns)): reason='Missing or invalid OHLC path'
+        if not reason:
+            path['Date']=pd.to_datetime(path['Date'],errors='coerce'); path=path.dropna(subset=['Date']).sort_values('Date')
+            numeric=path[['Open','High','Low','Close']].apply(pd.to_numeric,errors='coerce')
+            if path.empty or numeric.isna().any().any() or not numeric.apply(lambda col: col.map(math.isfinite).all()).all(): reason='Invalid OHLC values'
+            else: path[['Open','High','Low','Close']]=numeric
         if reason: skipped.append({'symbol':sym,'entry_date':str(ed),'reason':reason}); continue
         equity=max(0,cash+sum(p['capital']+p['net_pnl'] for p in active)); budget=equity*float(risk_pct); cap=min(cash,equity*float(max_allocation_pct)); qty=min(int(budget/(entry-stop)),int(cap/entry))
         if qty<1: skipped.append({'symbol':sym,'entry_date':str(ed.date()),'reason':'Insufficient cash or risk budget for one share'}); continue
