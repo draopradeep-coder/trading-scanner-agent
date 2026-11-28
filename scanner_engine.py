@@ -1,5 +1,5 @@
 """Daily technical scanner for NSE/BSE cash equities; resumable local progress."""
-import json, os, time
+import json, os, time, hashlib
 import pandas as pd
 import numpy as np
 import yfinance as yf
@@ -44,6 +44,7 @@ def _scan_one_status(row):
         close,high,low,volume=[df[c].squeeze() for c in ("Close","High","Low","Volume")]
         price=float(close.iloc[-1]); sma20=float(close.rolling(20).mean().iloc[-1]); sma50=float(close.rolling(50).mean().iloc[-1])
         rsi=float(_rsi(close).iloc[-1])
+        if not np.isfinite(rsi): rsi=50.0
         tr=pd.concat([high-low,(high-close.shift()).abs(),(low-close.shift()).abs()],axis=1).max(axis=1)
         atr=float(tr.rolling(14).mean().iloc[-1]); avgvol=float(volume.rolling(20).mean().iloc[-1])
         if not all(np.isfinite(x) and x>0 for x in [price,sma20,sma50,atr]):
@@ -77,8 +78,12 @@ def clear_progress():
 
 def scan_batch(universe,batch_size=40,retry_failed=False):
     rows=universe.to_dict("records")
-    state=load_progress() or {"records":{},"universe_total":len(rows)}
-    records=state.get("records",{}); state["universe_total"]=len(rows); pending=[]
+    keys=[f'{str(row.get("exchange","")).upper()}:{str(row.get("symbol"," ")).strip()}' for row in rows]
+    fingerprint=hashlib.sha256("\n".join(keys).encode()).hexdigest()
+    state=load_progress() or {}
+    if state.get("universe_fingerprint")!=fingerprint:
+        state={"records":{},"universe_total":len(rows),"universe_fingerprint":fingerprint}
+    records=state.get("records",{}); state["universe_total"]=len(rows); state["universe_fingerprint"]=fingerprint; pending=[]
     for i,row in enumerate(rows):
         key=f'{str(row.get("exchange","")).upper()}:{str(row.get("symbol","")).strip()}'
         existing=records.get(key)
@@ -91,7 +96,9 @@ def scan_batch(universe,batch_size=40,retry_failed=False):
         records[key]={"symbol":str(row.get("symbol","")),"exchange":str(row.get("exchange","")),"status":outcome["status"],"reason":outcome.get("reason",""),"candidate":bool(outcome.get("candidate",False)),"result":outcome.get("result")}
         if n<len(pending)-1: time.sleep(.35)
     state["records"]=records; state["updated"]=pd.Timestamp.now().isoformat()
-    with open(STATE_FILE,"w",encoding="utf-8") as f: json.dump(state,f,ensure_ascii=False)
+    tmp=STATE_FILE+".tmp"
+    with open(tmp,"w",encoding="utf-8") as f: json.dump(state,f,ensure_ascii=False)
+    os.replace(tmp,STATE_FILE)
     results=[v["result"] for v in records.values() if v.get("status")=="analyzed" and v.get("candidate") and v.get("result")]
     candidates=pd.DataFrame(results)
     if not candidates.empty: candidates=candidates.sort_values(["score","volume_ratio"],ascending=False).reset_index(drop=True)
