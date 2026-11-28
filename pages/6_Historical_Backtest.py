@@ -153,6 +153,31 @@ if 'bt_outcomes' in st.session_state:
             st.subheader("Staged portfolio daily equity curve")
             st.line_chart(pd.DataFrame(staged_port["equity_curve"]).set_index("date")["equity"])
             st.caption(f"Close-marked maximum drawdown: {ss.get('max_drawdown_pct',0)}%. Drawdown is based on available daily closes, not intraday portfolio exposure.")
+        if staged_port.get("trades"):
+            try:
+                from sector_exposure import portfolio_sector_exposure
+                exposure=portfolio_sector_exposure(staged_port["trades"],starting_capital=float(capital))
+                st.subheader("Staged portfolio sector exposure")
+                if exposure.empty: st.info("Sector exposure unavailable; valid position records not found.")
+                else: st.dataframe(exposure,hide_index=True,use_container_width=True)
+                st.caption("Sector tags use the uploaded trade data when available; otherwise Unknown. Risk is measured to the initial stop and does not reflect gap risk.")
+            except Exception as e: st.warning("Sector exposure unavailable: "+str(e)[:160])
+        if staged_port.get("equity_curve"):
+            try:
+                curve=pd.DataFrame(staged_port["equity_curve"]); curve["date"]=pd.to_datetime(curve["date"]); curve=curve.sort_values("date")
+                if len(curve)>=2:
+                    bench=yf.download("^NSEI",start=curve.date.min().strftime("%Y-%m-%d"),end=(curve.date.max()+pd.Timedelta(days=1)).strftime("%Y-%m-%d"),auto_adjust=True,progress=False)
+                    if not bench.empty:
+                        close=bench["Close"]
+                        if isinstance(close,pd.DataFrame): close=close.iloc[:,0]
+                        b=pd.DataFrame({"date":pd.to_datetime(close.index).tz_localize(None) if getattr(close.index,"tz",None) is not None else pd.to_datetime(close.index),"close":close.values}).dropna().sort_values("date")
+                        aligned=pd.merge_asof(curve,b,on="date",direction="backward").dropna(subset=["close"])
+                        if len(aligned)>=2:
+                            base=float(aligned.close.iloc[0]); aligned["nifty_equity"]=float(capital)*aligned.close/base
+                            comparison=pd.DataFrame({"date":aligned.date,"Portfolio equity":aligned.equity,"Nifty buy-and-hold equity":aligned.nifty_equity}).set_index("date")
+                            st.subheader("Portfolio vs Nifty 50 (aligned dates)"); st.line_chart(comparison)
+                            st.caption("Benchmark is Nifty 50 buy-and-hold normalized to starting capital on the first matched date. This comparison excludes portfolio trading costs and dividends; Nifty index returns are price-index returns.")
+            except Exception as e: st.warning("Nifty comparison unavailable: "+str(e)[:160])
         if abs(float(ss.get("ending_capital",capital))-float(capital)-float(ss.get("net_pnl",0)))>0.01: st.error("Staged accounting reconciliation failed.")
         else: st.success("Staged P&L reconciliation passed: starting capital + net P&L = ending capital.")
         if staged_port.get("skipped_trades"): st.warning(f"Staged simulation skipped {len(staged_port['skipped_trades'])} candidates; see table below.")

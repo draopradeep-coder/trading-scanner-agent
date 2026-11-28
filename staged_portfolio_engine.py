@@ -39,7 +39,7 @@ def simulate_staged_portfolio(trades, starting_capital=100000.0, risk_pct=0.005,
         if outcome.get('status') in ('INVALID','INVALID_DATA','INVALID_ALLOCATIONS'): skipped.append({'symbol':sym,'entry_date':str(ed.date()),'reason':outcome.get('status')}); continue
         pnl=float(outcome.get('realized_pnl',0))+float(outcome.get('unrealized_pnl',0)); dates=pd.to_datetime(path['Date'],errors='coerce'); end=dates.max(); ev=outcome.get('events',[])
         if outcome.get('status') in ('STOP','TARGETS_COMPLETED') and ev: end=pd.to_datetime(ev[-1]['date'])
-        p={'symbol':sym,'entry_date':str(ed.date()),'end_date':str(end.date()),'entry':entry,'stop':stop,'quantity':qty,'capital':round(qty*entry,2),'realized_pnl':round(float(outcome.get('realized_pnl',0)),2),'unrealized_pnl':round(float(outcome.get('unrealized_pnl',0)),2),'net_pnl':round(pnl,2),'status':outcome.get('status'),'events':ev,'targets_hit':outcome.get('targets_hit'),'_end':end,'_path':path.copy(),'_entry':ed}
+        p={'symbol':sym,'sector':str(row.get('sector','Unknown') or 'Unknown'),'entry_date':str(ed.date()),'end_date':str(end.date()),'entry':entry,'stop':stop,'quantity':qty,'capital':round(qty*entry,2),'realized_pnl':round(float(outcome.get('realized_pnl',0)),2),'unrealized_pnl':round(float(outcome.get('unrealized_pnl',0)),2),'net_pnl':round(pnl,2),'status':outcome.get('status'),'events':ev,'targets_hit':outcome.get('targets_hit'),'_end':end,'_path':path.copy(),'_entry':ed}
         cash-=qty*entry; active.append(p)
     results.extend(active)
     all_results=[{k:v for k,v in p.items() if not k.startswith('_')} for p in results]
