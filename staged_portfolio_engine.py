@@ -33,7 +33,7 @@ def simulate_staged_portfolio(trades, starting_capital=100000.0, risk_pct=0.005,
             if path.empty or numeric.isna().any().any() or not numeric.apply(lambda col: col.map(math.isfinite).all()).all(): reason='Invalid OHLC values'
             else: path[['Open','High','Low','Close']]=numeric
         if reason: skipped.append({'symbol':sym,'entry_date':str(ed),'reason':reason}); continue
-        equity=max(0,cash+sum(p['capital'] for p in active)); budget=equity*float(risk_pct); cap=min(cash,equity*float(max_allocation_pct)); qty=min(int(budget/(entry-stop)),int(cap/entry))
+        equity=max(0,cash+sum(p['capital']+p['net_pnl'] for p in active)); budget=equity*float(risk_pct); cap=min(cash,equity*float(max_allocation_pct)); qty=min(int(budget/(entry-stop)),int(cap/entry))
         if qty<1: skipped.append({'symbol':sym,'entry_date':str(ed.date()),'reason':'Insufficient cash or risk budget for one share'}); continue
         portions=[qty//3,qty//3,qty-2*(qty//3)]; outcome=monitor_trade(ed,entry,stop,[float(row['target1']),float(row['target2']),float(row['target3'])],path,quantities=portions)
         if outcome.get('status') in ('INVALID','INVALID_DATA','INVALID_ALLOCATIONS'): skipped.append({'symbol':sym,'entry_date':str(ed.date()),'reason':outcome.get('status')}); continue

@@ -35,3 +35,11 @@ class Regression(unittest.TestCase):
   self.assertLessEqual(r["trades"][0]["capital"],10000)
 
 if __name__=='__main__': unittest.main()
+
+
+ def test_active_profit_included_in_sizing_equity(self):
+  b1=path([('2026-01-02',100,111,99,110),('2026-01-03',110,111,109,110),('2026-01-04',110,111,109,110)])
+  b2=path([('2026-01-03',100,105,99,104),('2026-01-04',104,105,99,104)])
+  r=simulate_staged_portfolio([trade('A','2026-01-01',b1),trade('B','2026-01-02',b2)],starting_capital=100000,risk_pct=.01)
+  self.assertEqual(len(r['trades']),2)
+  self.assertGreater(r['trades'][1]['quantity'],r['trades'][0]['quantity'])
