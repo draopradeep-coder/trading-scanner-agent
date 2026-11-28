@@ -11,7 +11,11 @@ def _rsi(close, period=14):
     gain=delta.clip(lower=0).rolling(period).mean()
     loss=-delta.clip(upper=0).rolling(period).mean()
     rs=gain/loss.replace(0,np.nan)
-    return 100-(100/(1+rs))
+    rsi=100-(100/(1+rs))
+    # No losses implies RSI 100; no gains and no losses implies neutral 50.
+    rsi=rsi.mask((loss==0)&(gain>0),100)
+    rsi=rsi.mask((loss==0)&(gain==0),50)
+    return rsi
 
 def _tier(score):
     if score >= 85: return "A+"
@@ -42,7 +46,10 @@ def _scan_one_status(row):
         rsi=float(_rsi(close).iloc[-1])
         tr=pd.concat([high-low,(high-close.shift()).abs(),(low-close.shift()).abs()],axis=1).max(axis=1)
         atr=float(tr.rolling(14).mean().iloc[-1]); avgvol=float(volume.rolling(20).mean().iloc[-1])
+        if not all(np.isfinite(x) and x>0 for x in [price,sma20,sma50,atr]):
+            return {"status":"failed","reason":"Non-finite price or indicator values"}
         volratio=float(volume.iloc[-1]/avgvol) if avgvol and np.isfinite(avgvol) else 0
+        if not np.isfinite(volratio): volratio=0
         prior_high=float(high.iloc[-21:-1].max()); breakout=price>prior_high; trend=price>sma20>sma50
         score=int((25 if price>sma20 else 0)+(25 if sma20>sma50 else 0)+(20 if breakout else 0)+(15 if volratio>=1.5 else 0)+(15 if 50<=rsi<=70 else 0))
         entry=price; stop=entry-1.5*atr; risk=entry-stop

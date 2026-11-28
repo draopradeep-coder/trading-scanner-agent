@@ -5,9 +5,20 @@ from historical_signal_engine import historical_signal
 from backtest_engine import simulate_trade, summarize_backtest
 from portfolio_engine import simulate_portfolio
 from monitoring_engine import monitor_trade
+from market_regime import detect_market_regime
 
 st.title("🧪 Historical Strategy Backtest")
 st.caption("Research-only backtest for NSE/BSE cash equities. Data availability and survivorship bias limit conclusions.")
+
+with st.expander("Market regime context (live benchmark snapshot)",expanded=False):
+    try:
+        regime=detect_market_regime()
+        st.metric("Current regime",regime.get("regime","UNKNOWN"))
+        if regime.get("details"):
+            st.dataframe(pd.DataFrame(regime["details"]).T,use_container_width=True)
+        if regime.get("issues"): st.warning("Benchmark data issues: "+"; ".join(regime["issues"]))
+        st.caption(regime.get("message","")+" Snapshot context only; it does not filter historical trades or forecast performance.")
+    except Exception as e: st.warning("Regime snapshot unavailable: "+str(e)[:180])
 up=st.file_uploader("Upload stock universe CSV or Excel (or scanner report)",type=["csv","xlsx","xls"])
 if up:
     frames = {'CSV': pd.read_csv(up)} if up.name.lower().endswith('.csv') else pd.read_excel(up, sheet_name=None)
