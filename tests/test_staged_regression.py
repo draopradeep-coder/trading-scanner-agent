@@ -37,3 +37,27 @@ if __name__=='__main__': unittest.main()
   bars=path([('2026-01-02',100,111,99,110),('2026-01-03',110,131,109,130)])
   r=simulate_staged_portfolio([trade('A','2026-01-01',bars)])
   s=r['summary']; self.assertAlmostEqual(s['starting_capital']+s['net_pnl'],s['ending_capital'],places=2)
+
+ def test_tp1_then_breakeven_stop(self):
+  bars=path([('2026-01-02',100,111,99,110),('2026-01-03',110,112,99,100)])
+  r=simulate_staged_portfolio([trade('T','2026-01-01',bars)])
+  self.assertEqual(r['trades'][0]['status'],'STOP')
+  self.assertAlmostEqual(r['trades'][0]['net_pnl'],330,places=2)
+ def test_same_bar_stop_and_target_stop_first(self):
+  bars=path([('2026-01-02',100,111,94,100)])
+  r=simulate_staged_portfolio([trade('A','2026-01-01',bars)])
+  self.assertEqual(r['trades'][0]['status'],'STOP')
+ def test_open_at_data_end(self):
+  bars=path([('2026-01-02',100,105,99,104)])
+  r=simulate_staged_portfolio([trade('O','2026-01-01',bars)])
+  self.assertEqual(r['trades'][0]['status'],'OPEN')
+ def test_capital_and_position_limit_skip(self):
+  bars=path([('2026-01-02',100,105,99,104),('2026-01-03',104,105,99,104)])
+  r=simulate_staged_portfolio([trade('A','2026-01-01',bars),trade('B','2026-01-01',bars)],starting_capital=1000,max_allocation_pct=.1,max_positions=1)
+  self.assertGreaterEqual(len(r['skipped_trades']),1)
+ def test_pnl_equity_reconciliation(self):
+  bars=path([('2026-01-02',100,111,99,110),('2026-01-03',110,131,109,130)])
+  r=simulate_staged_portfolio([trade('A','2026-01-01',bars)])
+  s=r['summary']; self.assertAlmostEqual(s['starting_capital']+s['net_pnl'],s['ending_capital'],places=2)
+
+if __name__ == '__main__': unittest.main()
