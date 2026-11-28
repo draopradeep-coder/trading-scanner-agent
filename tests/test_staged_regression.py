@@ -22,4 +22,16 @@ class Regression(unittest.TestCase):
   bars=path([('2026-01-02',100,105,99,104),('2026-01-03',104,105,99,104)]); r=simulate_staged_portfolio([trade('A','2026-01-01',bars),trade('B','2026-01-01',bars)],starting_capital=1000,max_allocation_pct=.1,max_positions=1); self.assertTrue(r['skipped_trades'])
  def test_reconciliation(self):
   bars=path([('2026-01-02',100,111,99,110),('2026-01-03',110,131,109,130)]); s=simulate_staged_portfolio([trade('A','2026-01-01',bars)])['summary']; self.assertAlmostEqual(s['starting_capital']+s['net_pnl'],s['ending_capital'])
+
+ def test_invalid_capital(self):
+  with self.assertRaises(ValueError): simulate_staged_portfolio([],starting_capital=0)
+ def test_chronological_order(self):
+  b=path([("2026-01-02",100,105,99,104),("2026-01-03",104,105,99,104)])
+  r=simulate_staged_portfolio([trade("Z","2026-01-03",b),trade("A","2026-01-01",b)])
+  self.assertEqual(r["trades"][0]["symbol"],"A")
+ def test_allocation_ceiling(self):
+  b=path([("2026-01-02",100,105,99,104),("2026-01-03",104,105,99,104)])
+  r=simulate_staged_portfolio([trade("A","2026-01-01",b)],starting_capital=100000,max_allocation_pct=.1)
+  self.assertLessEqual(r["trades"][0]["capital"],10000)
+
 if __name__=='__main__': unittest.main()
