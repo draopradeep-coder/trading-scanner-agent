@@ -5,7 +5,16 @@ from historical_signal_engine import historical_signal
 from backtest_engine import simulate_trade, summarize_backtest
 from portfolio_engine import simulate_portfolio
 from monitoring_engine import monitor_trade
-from market_regime import detect_market_regime, historical_regime_series
+try:
+    from market_regime import detect_market_regime, historical_regime_series
+except ImportError as import_error:
+    # Keep the backtest usable if optional regime module import fails.
+    st.warning(f"Market-regime module unavailable; regime labels will be UNKNOWN. ({str(import_error)[:160]})")
+    def detect_market_regime():
+        return {"regime": "UNKNOWN", "details": {}, "issues": ["Market regime module import failed"], "message": "Regime classification disabled for this session."}
+    def historical_regime_series(benchmark_close):
+        close = pd.to_numeric(benchmark_close, errors="coerce").dropna().sort_index()
+        return pd.Series("UNKNOWN", index=close.index)
 
 st.title("🧪 Historical Strategy Backtest")
 st.caption("Research-only backtest for NSE/BSE cash equities. Data availability and survivorship bias limit conclusions.")
