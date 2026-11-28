@@ -31,6 +31,12 @@ def historical_signal(daily, signal_pos):
     prior_high=float(high.iloc[-21:-1].max()); breakout=price>prior_high
     score=int((25 if price>sma20 else 0)+(25 if sma20>sma50 else 0)+(20 if breakout else 0)+(15 if volratio>=1.5 else 0)+(15 if 50<=rsi<=70 else 0))
     if score < 40 or not np.isfinite(atr) or atr<=0: return None
+    extension_pct=(price/sma20-1)*100 if sma20>0 else 0.0
+    atr_above_sma20=(price-sma20)/atr if atr>0 else 0.0
+    warnings=[]
+    if extension_pct>8: warnings.append("Price extended >8% above SMA20")
+    if atr_above_sma20>2: warnings.append("Price more than 2 ATR above SMA20")
+    if rsi>=70: warnings.append("RSI overbought (warning only)")
     nextbar=daily.iloc[signal_pos+1]
     if isinstance(nextbar,pd.DataFrame): nextbar=nextbar.iloc[0]
     entry=float(nextbar["Open"]); risk=1.5*atr
