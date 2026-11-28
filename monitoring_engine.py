@@ -22,7 +22,7 @@ def monitor_trade(entry_date, entry, stop, targets, daily_bars, quantities=None,
             events.append({'date':date,'event':'STOP','fill_price':round(fill,2),'quantity':round(remaining,4),'pnl':round(pnl,2),'stop':round(active_stop,2)})
             remaining=0; status='STOP'; break
         for i,target in enumerate(targets):
-            if not hit[i] and hi>=target and remaining>0:
+            if not hit[i] and portions[i]>0 and hi>=target and remaining>0:
                 q=min(remaining,int(portions[i])); fill=op if op>=target else target; pnl=(fill-entry)*q; realized+=pnl; remaining-=q; hit[i]=True
                 events.append({'date':date,'event':f'TP{i+1}','fill_price':round(fill,2),'quantity':round(q,4),'pnl':round(pnl,2)})
                 if i==0 and move_stop_to_breakeven: active_stop=max(active_stop,entry)
