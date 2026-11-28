@@ -16,6 +16,9 @@ class BacktestEngine(unittest.TestCase):
  def test_entry_day_excluded(self):
   r=simulate_trade('2026-01-02',100,95,[110,120,130],bars([['2026-01-02',100,120,90,105],['2026-01-03',100,105,99,102]]))
   self.assertEqual(r['status'],'TIME_EXIT'); self.assertEqual(r['bars_held'],1)
+ def test_entry_session_can_trigger_stop(self):
+  r=simulate_trade('2026-01-01',100,95,[110,120,130],bars([['2026-01-02',100,105,94,99]]))
+  self.assertEqual(r['status'],'STOP'); self.assertEqual(r['exit'],95); self.assertEqual(r['bars_held'],1)
  def test_time_exit(self):
   r=simulate_trade('2026-01-01',100,95,[110,120,130],bars([['2026-01-02',100,105,99,104],['2026-01-03',104,105,99,104]]),max_bars=2)
   self.assertEqual(r['status'],'TIME_EXIT'); self.assertEqual(r['exit'],104); self.assertEqual(r['bars_held'],2)
