@@ -1,5 +1,6 @@
 import streamlit as st
 import pandas as pd
+import json
 from universe import load_full_universe
 from scanner_engine import scan_batch, load_progress, clear_progress
 from market_regime import detect_market_regime
