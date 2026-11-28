@@ -99,6 +99,7 @@ if candidates is not None and not candidates.empty:
     candidates=candidates.sort_values(["score","volume_ratio"],ascending=False).reset_index(drop=True)
     st.subheader("🏆 Ranked candidates")
     st.caption("Tier labels reflect indicator confluence, not probability.")
+    st.caption("Plan status is a research label only: daily data is not a live trigger. Confirm price/volume before paper entry.")
     f1,f2=st.columns(2)
     tier_filter=f1.multiselect("Show tiers",["A+","A","B","C"],default=["A+","A","B","C"])
     exchange=f2.selectbox("Exchange filter",["All","NSE","BSE"])
@@ -126,9 +127,11 @@ if candidates is not None and not candidates.empty:
     view["profit_T1"]=view["suggested_qty"]*(view["target1"]-view["entry"])
     view["profit_T2"]=view["suggested_qty"]*(view["target2"]-view["entry"])
     view["profit_T3"]=view["suggested_qty"]*(view["target3"]-view["entry"])
+    view["reward_risk_T1"]=(view["target1"]-view["entry"])/view["risk_per_share"].replace(0,float('nan'))
+    view["plan_status"] = view.apply(lambda r: "WATCH — confirm breakout/volume" if r["tier"] in ["A+","A"] and not r.get("quality_warnings",[]) else "WATCH — caution / confirmation required",axis=1)
     st.caption("Share quantity is capped by both the selected risk budget and available capital (single-stock illustrative sizing).")
     st.metric("Candidates shown",len(view))
-    columns=["symbol","exchange","tier","score","price","entry","stop_loss","target1","target2","target3","risk_per_share","suggested_qty","capital_required","actual_risk","profit_T1","profit_T2","profit_T3","rsi14","volume_ratio"]
+    columns=["symbol","exchange","tier","score","price","entry","stop_loss","target1","target2","target3","risk_per_share","suggested_qty","capital_required","actual_risk","profit_T1","profit_T2","profit_T3","reward_risk_T1","plan_status","quality_warnings","rsi14","volume_ratio"]
     st.dataframe(view[[x for x in columns if x in view.columns]],use_container_width=True,hide_index=True)
     st.subheader("🧠 Why was this stock selected?")
     if not view.empty:
@@ -138,7 +141,7 @@ if candidates is not None and not candidates.empty:
             st.markdown(f"**Score:** {int(row['score'])}/100 · **Tier:** {row['tier']}")
             checks=[
                 ("Price above SMA20",bool(row.get("trend_up",False)), "Price above its 20-day average supports short-term trend."),
-                ("SMA20 above SMA50",bool(row.get("trend_up",False)), "Trend alignment is a medium-term momentum confirmation."),
+                ("SMA20 above SMA50",bool(row.get("sma20",0)>row.get("sma50",0)), "Trend alignment is a medium-term momentum confirmation."),
                 ("20-day breakout",bool(row.get("breakout20",False)), "Price is above the previous 20-session high."),
                 ("Relative volume ≥ 1.5",float(row.get("volume_ratio",0))>=1.5, f"Current daily volume is {float(row.get('volume_ratio',0)):.2f}× the 20-day average."),
                 ("RSI in 50–70 zone",50<=float(row.get("rsi14",0))<=70, f"RSI(14): {float(row.get('rsi14',0)):.1f}."),
@@ -146,6 +149,11 @@ if candidates is not None and not candidates.empty:
             for label,passed,detail in checks:
                 st.write(("✅ " if passed else "⚪ "),label,"—",detail)
             st.write(f"**ATR(14):** ₹{float(row.get('atr14',row.get('atr',0))):.2f} where available")
+            st.write(f"**Reward/Risk to T1:** {float(row.get('reward_risk_T1',0)):.2f}R")
+            warnings=row.get('quality_warnings',[])
+            if isinstance(warnings,list) and warnings: st.warning('Quality warnings: '+ ' · '.join(warnings))
+            elif isinstance(warnings,str) and warnings: st.warning('Quality warnings: '+warnings)
+            else: st.success('No extension/overbought/risk-distance warnings from the scanner checks. This is not confirmation.')
             st.write(f"**Planned risk per share:** ₹{float(row['risk_per_share']):.2f} · **Quantity:** {int(row['suggested_qty'])}")
             st.caption("These checks describe the scanner's indicator confluence; they are not a forecast or guarantee. Trend fields and indicators reflect the latest available daily data.")
     st.download_button("⬇️ Download position plans CSV",view.to_csv(index=False).encode("utf-8"),"TraderPrp_Position_Plans.csv","text/csv",use_container_width=True)
