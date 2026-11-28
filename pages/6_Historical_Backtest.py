@@ -121,10 +121,18 @@ if 'bt_outcomes' in st.session_state:
         from staged_portfolio_engine import simulate_staged_portfolio
         staged_port=simulate_staged_portfolio(trades.to_dict("records"),starting_capital=float(capital),risk_pct=float(risk)/100,max_allocation_pct=float(alloc)/100,max_positions=int(maxpos))
         ss=staged_port["summary"]; sc=st.columns(4); sc[0].metric("Staged ending capital",f"₹{ss.get('ending_capital',capital):,.0f}"); sc[1].metric("Staged return",f"{ss.get('return_pct',0)}%"); sc[2].metric("Staged trades",ss.get("trade_count",0)); sc[3].metric("Staged win rate",f"{ss.get('win_rate_pct',0)}%")
-        st.caption("Separate research simulation using OHLC staged fills and risk-sized integer shares. Simplified capital recycling; no costs, taxes, slippage or daily MTM curve.")
+        st.caption("Staged research simulation using OHLC fills and risk-sized integer shares. Close-marked curve; simplified capital recycling; no costs, taxes or slippage.")
+        if staged_port.get("equity_curve"):
+            st.subheader("Staged portfolio daily equity curve")
+            st.line_chart(pd.DataFrame(staged_port["equity_curve"]).set_index("date")["equity"])
+            st.caption(f"Close-marked maximum drawdown: {ss.get('max_drawdown_pct',0)}%. Drawdown is based on available daily closes, not intraday portfolio exposure.")
+        if abs(float(ss.get("ending_capital",capital))-float(capital)-float(ss.get("net_pnl",0)))>0.01: st.error("Staged accounting reconciliation failed.")
+        else: st.success("Staged P&L reconciliation passed: starting capital + net P&L = ending capital.")
+        if staged_port.get("skipped_trades"): st.warning(f"Staged simulation skipped {len(staged_port['skipped_trades'])} candidates; see table below.")
         if staged_port.get("trades"): st.dataframe(pd.DataFrame(staged_port["trades"]),hide_index=True,use_container_width=True)
         if staged_port.get("skipped_trades"): st.dataframe(pd.DataFrame(staged_port["skipped_trades"]),hide_index=True,use_container_width=True)
         st.download_button("Download staged portfolio CSV",pd.DataFrame(staged_port.get("trades",[])).to_csv(index=False),file_name="staged_portfolio_results.csv")
+        st.download_button("Download staged skip report CSV",pd.DataFrame(staged_port.get("skipped_trades",[])).to_csv(index=False),file_name="staged_portfolio_skips.csv")
 
         port=simulate_portfolio(trades.to_dict("records"),starting_capital=float(capital),risk_pct=float(risk)/100,max_allocation_pct=float(alloc)/100,max_positions=int(maxpos))
         ps=port["summary"]; pm=st.columns(4); pm[0].metric("Ending capital",f"₹{ps['ending_capital']:,.0f}"); pm[1].metric("Portfolio return",f"{ps['return_pct']}%"); pm[2].metric("Portfolio PF",ps['profit_factor']); pm[3].metric("Max drawdown",f"{ps['max_drawdown_pct']}%")
