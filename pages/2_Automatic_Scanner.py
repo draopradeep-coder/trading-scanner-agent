@@ -3,6 +3,7 @@ import pandas as pd
 from universe import load_full_universe
 from scanner_engine import scan_batch, load_progress, clear_progress
 from market_regime import detect_market_regime
+from paper_signal_journal import record_signal, load_journal
 
 st.set_page_config(page_title="TraderPrp | Automatic Scanner",page_icon="🔎",layout="wide")
 st.title("🔎 Automatic Stock Scanner")
@@ -164,4 +165,23 @@ if progress and progress.get("records"):
         with st.expander("Stock scan status"):
             st.dataframe(status_df,use_container_width=True,hide_index=True)
             st.download_button("Download scan status CSV",status_df.to_csv(index=False).encode("utf-8"),"TraderPrp_Scan_Status.csv","text/csv")
+
+    st.subheader("📝 Paper signal accountability")
+    st.caption("Record the current scanner snapshot as an observation. This does not place an order; each record is a timestamped research snapshot.")
+    if not view.empty:
+        if st.button("📌 Record selected candidate snapshot",key="record_paper_snapshot"):
+            snapshot=row.to_dict()
+            snapshot.update({"market_regime":regime.get("regime","UNKNOWN"),"capital":capital,"risk_budget":risk_budget,"source":"daily-bar scanner snapshot"})
+            ok,journal=record_signal(snapshot)
+            if ok: st.success("Snapshot added to the local paper journal.")
+            else: st.info("Snapshot was already recorded.")
+    journal=load_journal()
+    if journal:
+        st.metric("Journal snapshots",len(journal))
+        jdf=pd.DataFrame(journal)
+        st.dataframe(jdf,use_container_width=True,hide_index=True)
+        st.download_button("⬇️ Download paper journal JSON",json.dumps(journal,ensure_ascii=False,indent=2,default=str),"TraderPrp_Paper_Journal.json","application/json")
+    else: st.info("No snapshots recorded yet.")
+    st.warning("Journal currently uses app-local JSON storage. Streamlit Cloud restarts/redeployments may erase or reset this file; use the download export as a backup until persistent storage is configured.")
+
 st.caption("Daily candles for swing/momentum screening, not live intraday signals. Risk estimates exclude brokerage, slippage, taxes and gap risk. Scores are not probabilities or financial advice.")
