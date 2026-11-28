@@ -5,7 +5,7 @@ from historical_signal_engine import historical_signal
 from backtest_engine import simulate_trade, summarize_backtest
 from portfolio_engine import simulate_portfolio
 from monitoring_engine import monitor_trade
-from market_regime import detect_market_regime
+from market_regime import detect_market_regime, historical_regime_series
 
 st.title("🧪 Historical Strategy Backtest")
 st.caption("Research-only backtest for NSE/BSE cash equities. Data availability and survivorship bias limit conclusions.")
@@ -46,6 +46,15 @@ if up:
         limit=st.number_input("Maximum symbols for this run",min_value=1,max_value=300,value=min(30,len(uni)))
         if st.button("Run historical test",type="primary"):
             outcomes=[]; signals=[]; failures=[]; progress=st.progress(0); batch=uni.head(int(limit))
+            regime_series=None; regime_issue=''
+            try:
+                bench=yf.download('^NSEI',period='5y',interval='1d',auto_adjust=True,progress=False,threads=False)
+                if bench is not None and not bench.empty:
+                    if isinstance(bench.columns,pd.MultiIndex): bench.columns=bench.columns.get_level_values(0)
+                    regime_series=historical_regime_series(bench['Close'])
+                else: regime_issue='Nifty historical benchmark unavailable'
+            except Exception as re: regime_issue=str(re)[:160]
+            
             for ix,row in enumerate(batch.itertuples(index=False),start=1):
                 sym=str(row.symbol).strip().upper(); exch=str(row.exchange).upper().strip(); base_sym=sym.removesuffix('.NS').removesuffix('.BO'); tickers=[base_sym+('.NS' if exch=='NSE' else '.BO'),base_sym+('.BO' if exch=='NSE' else '.NS')]
                 try:
@@ -62,11 +71,11 @@ if up:
                         for pos in range(54,len(df)-1):
                             sig=historical_signal(df,pos)
                             if not sig: continue
-                            sig['symbol']=sym; sig['exchange']=exch; signals.append(sig)
+                            sig['symbol']=sym; sig['exchange']=exch; sig['market_regime']=str(regime_series.loc[pd.to_datetime(sig['signal_date'])]) if regime_series is not None and pd.to_datetime(sig['signal_date']) in regime_series.index else 'UNKNOWN'; signals.append(sig)
                             fwd=df.iloc[pos+2:].reset_index(); fwd=fwd.rename(columns={fwd.columns[0]:'Date'})
                             result=simulate_trade(sig['entry_date'],sig['entry'],sig['stop_loss'],[sig['target1'],sig['target2'],sig['target3']],fwd,max_bars=60)
                             if result.get('status') not in ('INVALID','INVALID_DATA','NO_FORWARD_DATA'):
-                                result.update({'symbol':sym,'exchange':exch,'signal_date':sig['signal_date'],'entry_date':sig['entry_date'],'signal_close':sig['signal_close'],'atr14_signal':sig['atr14_signal'],'score':sig['score'],'tier':sig['tier'],'rsi14':sig['rsi14'],'volume_ratio':sig['volume_ratio'],'breakout20':sig['breakout20'],'sma20':sig['sma20'],'sma50':sig['sma50'],'target1':sig['target1'],'target2':sig['target2'],'target3':sig['target3']}); path_rows=fwd.copy(); path_rows['Date']=pd.to_datetime(path_rows['Date']); path_rows=path_rows[path_rows['Date']<=pd.to_datetime(result['exit_date'])]; result['price_path']=[{'date':str(pd.Timestamp(b['Date']).date()),'close':float(b['Close'])} for _,b in path_rows.iterrows() if pd.notna(b['Close'])]; stage_bars=fwd.copy(); stage_bars['Date']=pd.to_datetime(stage_bars['Date']); stage_bars=stage_bars[stage_bars['Date']>pd.to_datetime(sig['entry_date'])].head(60); stage=monitor_trade(sig['entry_date'],sig['entry'],sig['stop_loss'],[sig['target1'],sig['target2'],sig['target3']],stage_bars); result['staged_status']=stage.get('status'); result['staged_realized_pnl_per_10000']=stage.get('realized_pnl'); result['staged_remaining_qty']=stage.get('remaining_quantity'); result['staged_events']=stage.get('events',[]); result['staged_note']=stage.get('note',''); result['staged_bar_path']=stage_bars[['Date','Open','High','Low','Close']].to_dict('records'); outcomes.append(result)
+                                result.update({'symbol':sym,'exchange':exch,'signal_date':sig['signal_date'],'entry_date':sig['entry_date'],'signal_close':sig['signal_close'],'atr14_signal':sig['atr14_signal'],'score':sig['score'],'tier':sig['tier'],'market_regime':sig.get('market_regime','UNKNOWN'),'rsi14':sig['rsi14'],'volume_ratio':sig['volume_ratio'],'breakout20':sig['breakout20'],'sma20':sig['sma20'],'sma50':sig['sma50'],'target1':sig['target1'],'target2':sig['target2'],'target3':sig['target3']}); path_rows=fwd.copy(); path_rows['Date']=pd.to_datetime(path_rows['Date']); path_rows=path_rows[path_rows['Date']<=pd.to_datetime(result['exit_date'])]; result['price_path']=[{'date':str(pd.Timestamp(b['Date']).date()),'close':float(b['Close'])} for _,b in path_rows.iterrows() if pd.notna(b['Close'])]; stage_bars=fwd.copy(); stage_bars['Date']=pd.to_datetime(stage_bars['Date']); stage_bars=stage_bars[stage_bars['Date']>pd.to_datetime(sig['entry_date'])].head(60); stage=monitor_trade(sig['entry_date'],sig['entry'],sig['stop_loss'],[sig['target1'],sig['target2'],sig['target3']],stage_bars); result['staged_status']=stage.get('status'); result['staged_realized_pnl_per_10000']=stage.get('realized_pnl'); result['staged_remaining_qty']=stage.get('remaining_quantity'); result['staged_events']=stage.get('events',[]); result['staged_note']=stage.get('note',''); result['staged_bar_path']=stage_bars[['Date','Open','High','Low','Close']].to_dict('records'); outcomes.append(result)
                     else: failures.append(f'{sym} ({exch}): no data from tickers {tickers}')
                 except Exception as e: failures.append(f'{sym} ({exch}): {str(e)[:180]}')
                 progress.progress(ix/int(limit))
@@ -103,6 +112,13 @@ if 'bt_outcomes' in st.session_state:
             for flag in quality_flags: st.warning(flag)
         else: st.info("Basic metrics pass these screening thresholds only; this is not proof of predictive edge.")
         st.caption("Quality screening is descriptive, not statistical validation. It does not correct survivorship bias, multiple-testing bias, market-regime dependence or incomplete price histories.")
+        st.subheader('Historical market-regime breakdown (point-in-time)')
+        if 'market_regime' in trades.columns and 'pnl_per_share' in trades.columns:
+            regime_stats=trades.groupby('market_regime',dropna=False).agg(trades=('pnl_per_share','count'),win_rate=('pnl_per_share',lambda x: round((pd.to_numeric(x,errors='coerce')>0).mean()*100,2)),mean_pnl_per_share=('pnl_per_share','mean')).reset_index()
+            regime_stats['mean_pnl_per_share']=regime_stats['mean_pnl_per_share'].round(2)
+            st.dataframe(regime_stats,hide_index=True,use_container_width=True)
+            st.caption('Nifty regime at each signal date is derived from closes and rolling averages available through that date only. UNKNOWN labels remain unclassified; grouping is descriptive, not causal.')
+        else: st.info('Regime tags unavailable for stored outcomes; rerun historical backtest.')
         st.subheader("Chronological holdout check (70/30)")
         if 'signal_date' in trades.columns and 'pnl_per_share' in trades.columns:
             chrono=trades.copy(); chrono['signal_date']=pd.to_datetime(chrono['signal_date'],errors='coerce'); chrono=chrono.dropna(subset=['signal_date']).sort_values('signal_date')

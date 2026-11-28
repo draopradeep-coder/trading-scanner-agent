@@ -35,3 +35,20 @@ def detect_market_regime():
     elif bearish and (bank_bear or not bank): regime="BEARISH"
     else: regime="SIDEWAYS / MIXED"
     return {"regime":regime,"details":data,"issues":issues,"message":"Classification uses benchmark price, 20/50-day averages and SMA50 direction. Bank Nifty is a confirmation, not a prediction."}
+
+
+def historical_regime_series(benchmark_close):
+    \"\"\"Date-indexed regime labels using only contemporaneous/past closes.\"\"\"
+    import pandas as pd
+    close=pd.to_numeric(benchmark_close,errors='coerce').dropna().sort_index()
+    sma20=close.rolling(20).mean(); sma50=close.rolling(50).mean()
+    sma50_prev=sma50.shift(5)
+    labels=[]
+    for i in range(len(close)):
+        if i<54 or pd.isna(sma50.iloc[i]) or pd.isna(sma50_prev.iloc[i]):
+            labels.append('UNKNOWN'); continue
+        p=float(close.iloc[i]); a=float(sma20.iloc[i]); b=float(sma50.iloc[i]); old=float(sma50_prev.iloc[i])
+        if p>a>b and b>old: labels.append('BULLISH')
+        elif p<a<b and b<old: labels.append('BEARISH')
+        else: labels.append('SIDEWAYS / MIXED')
+    return pd.Series(labels,index=close.index)
