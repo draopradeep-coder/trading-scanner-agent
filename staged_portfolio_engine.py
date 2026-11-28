@@ -10,7 +10,7 @@ def simulate_staged_portfolio(trades, starting_capital=100000.0, risk_pct=0.005,
     for _,row in rows.iterrows():
         ed=row['entry_date']; sym=str(row['symbol']); remain=[]
         for p in active:
-            if p['_end']<=ed: cash+=p['capital']+p['net_pnl']; results.append({k:v for k,v in p.items() if k!='_end'} )
+            if p['_end']<ed: cash+=p['capital']+p['net_pnl']; results.append({k:v for k,v in p.items() if k!='_end'} )
             else: remain.append(p)
         active=remain
         reason=None
