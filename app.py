@@ -9,6 +9,7 @@ pages = {
     "Stock Research": [
         st.Page("pages/1_Stock_Universe.py", title="Stock Universe", icon="📚"),
         st.Page("pages/2_Automatic_Scanner.py", title="Automatic Scanner", icon="🔎"),
+        st.Page("pages/11_Stock_Recommendations.py", title="Stock Recommendations", icon="🎯"),
     ],
     "Trade Planning": [
         st.Page("pages/10_Intraday_Trade_Plan.py", title="Intraday Trade Plan", icon="⚡"),
