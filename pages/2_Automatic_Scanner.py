@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import json
+import hashlib
 from universe import load_full_universe
 from scanner_engine import scan_batch, load_progress, clear_progress
 from market_regime import detect_market_regime
@@ -62,6 +63,50 @@ if source_errors:
 total=len(universe)
 st.metric("Universe loaded",total)
 st.caption("Universe size is not completed scan coverage. Progress is stored locally while this app instance remains available.")
+
+# Full technical-results backup and guarded restore; separate from status-only CSV.
+with st.expander("Full scanner backup / restore", expanded=False):
+    current_progress = load_progress()
+    if current_progress and current_progress.get("records"):
+        backup_bytes = json.dumps(current_progress, ensure_ascii=False, indent=2, default=str).encode("utf-8")
+        st.download_button(
+            "Download FULL scanner results JSON",
+            backup_bytes,
+            "TraderPrp_Full_Scanner_Backup.json",
+            "application/json",
+            use_container_width=True,
+        )
+        st.caption(f"Backup includes {len(current_progress.get('records', {})):,} complete stock records, including technical results where available.")
+    else:
+        st.info("No scanner progress is available to export yet.")
+
+    uploaded_backup = st.file_uploader(
+        "Restore a previously downloaded full scanner backup",
+        type=["json"],
+        key="full_scanner_backup_upload",
+    )
+    if uploaded_backup is not None and st.button("Validate and restore scanner backup", key="restore_full_scanner_backup"):
+        try:
+            restored = json.load(uploaded_backup)
+            restored_records = restored.get("records")
+            if not isinstance(restored_records, dict):
+                raise ValueError("Backup does not contain a valid records object.")
+            universe_keys = [
+                f'{str(row.get("exchange", "")).upper()}:{str(row.get("symbol", "")).strip()}'
+                for row in universe.to_dict("records")
+            ]
+            expected_fingerprint = hashlib.sha256("\\n".join(universe_keys).encode()).hexdigest()
+            if restored.get("universe_fingerprint") != expected_fingerprint:
+                raise ValueError("This backup belongs to a different stock-universe snapshot. Existing progress was not changed.")
+            temp_path = "scanner_progress.restore.tmp"
+            with open(temp_path, "w", encoding="utf-8") as handle:
+                json.dump(restored, handle, ensure_ascii=False)
+            import os
+            os.replace(temp_path, "scanner_progress.json")
+            st.success(f"Restored {len(restored_records):,} scanner records. Reload the page to view them.")
+            st.rerun()
+        except Exception as exc:
+            st.error(f"Backup restore failed: {exc}")
 progress=load_progress()
 if progress and progress.get("records"): st.info(f"Saved progress: {len(progress['records'])} records. Resume, retry failed stocks, or start fresh.")
 c1,c2,c3,c4=st.columns(4)
