@@ -11,9 +11,10 @@ pages = {
         st.Page("pages/2_Automatic_Scanner.py", title="Automatic Scanner", icon="🔎"),
     ],
     "Trade Planning": [
-        st.Page("pages/9_Monday_Trade_Plan.py", title="Monday Trade Plan", icon="🗓️"),
-        st.Page("pages/8_Trade_Monitor.py", title="Trade Monitor", icon="📈"),
-        st.Page("pages/7_Intraday_Analyzer.py", title="Intraday Analyzer", icon="⚡"),
+        st.Page("pages/10_Intraday_Trade_Plan.py", title="Intraday Trade Plan", icon="⚡"),
+        st.Page("pages/9_Swing_Trade_Plan.py", title="Swing Trade Plan", icon="📈"),
+        st.Page("pages/8_Trade_Monitor.py", title="Trade Monitor", icon="📋"),
+        st.Page("pages/7_Intraday_Analyzer.py", title="Intraday Analyzer", icon="📊"),
     ],
     "Market Intelligence": [
         st.Page("pages/3_Market_Breadth.py", title="Market Breadth", icon="📊"),
