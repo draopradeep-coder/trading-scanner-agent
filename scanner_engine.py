@@ -26,7 +26,11 @@ def _tier(score):
 def _scan_one_status(row):
     symbol=str(row.get("symbol","")).strip()
     exchange=str(row.get("exchange","")).upper()
-    if not symbol: return {"status":"failed","reason":"Missing symbol"}
+        symbol=symbol.upper().strip().removesuffix(".NS").removesuffix(".BO")
+    if symbol in ("", "NAN", "NONE", "NULL", "<NA>"):
+        return {"status":"failed","reason":"Invalid symbol"}
+    if exchange not in ("NSE","BSE"):
+        return {"status":"failed","reason":"Invalid exchange"}
     ticker=symbol+(".NS" if exchange=="NSE" else ".BO")
     df=None; last_error=""
     for attempt in range(3):
