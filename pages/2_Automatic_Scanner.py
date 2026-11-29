@@ -64,21 +64,33 @@ st.metric("Universe loaded",total)
 st.caption("Universe size is not completed scan coverage. Progress is stored locally while this app instance remains available.")
 progress=load_progress()
 if progress and progress.get("records"): st.info(f"Saved progress: {len(progress['records'])} records. Resume, retry failed stocks, or start fresh.")
-c1,c2,c3=st.columns(3)
-with c1: resume=st.button("▶️ Resume / Scan Next Batch",type="primary",use_container_width=True)
-with c2: retry=st.button("🔁 Retry Failed Stocks",use_container_width=True)
-with c3: fresh=st.button("🧹 Start Fresh Scan",use_container_width=True)
+c1,c2,c3,c4=st.columns(4)
+with c1: resume=st.button("▶️ Scan Next 40",type="primary",use_container_width=True)
+with c2: scan_all=st.button("⚡ Scan All Remaining",use_container_width=True)
+with c3: retry=st.button("🔁 Retry Failed",use_container_width=True)
+with c4: fresh=st.button("🧹 Start Fresh",use_container_width=True)
+if scan_all:
+    st.session_state["auto_scan_all"]=True
 if fresh:
+    st.session_state["auto_scan_all"]=False
     clear_progress()
-    st.success("Progress cleared. Press Resume to begin.")
-if resume or retry:
-    with st.spinner("Scanning daily stock data..."):
+    st.success("Progress cleared. Press Scan Next 40 or Scan All Remaining.")
+should_scan=resume or retry or st.session_state.get("auto_scan_all",False)
+if should_scan:
+    with st.spinner("Scanning daily stock data in batches of 40..."):
         try:
             candidates,summary,status=scan_batch(universe,batch_size=40,retry_failed=retry)
             st.session_state["scan_candidates"]=candidates
             st.session_state["scan_summary"]=summary
             st.session_state["scan_status"]=status
-        except Exception as e: st.error(f"Scan failed: {e}")
+            if st.session_state.get("auto_scan_all",False):
+                if summary.get("pending",0)>0:
+                    st.rerun()
+                st.session_state["auto_scan_all"]=False
+                st.success("Full-universe scan completed. Review analyzed, failed and candidate counts below.")
+        except Exception as e:
+            st.session_state["auto_scan_all"]=False
+            st.error(f"Scan failed: {e}")
 progress=load_progress()
 if progress:
     records=progress.get("records",{})
