@@ -1,6 +1,7 @@
 
 """Daily technical scanner for NSE/BSE cash equities; resumable local progress."""
 import json, os, time, hashlib
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import pandas as pd
 import numpy as np
 import yfinance as yf
@@ -174,7 +175,7 @@ def clear_progress():
         pass
 
 
-def scan_batch(universe, batch_size=40, retry_failed=False):
+def scan_batch(universe, batch_size=200, retry_failed=False, workers=8):
     rows = universe.to_dict("records")
     keys = [
         f'{str(row.get("exchange", "")).upper()}:{str(row.get("symbol", " ")).strip()}'
@@ -208,19 +209,23 @@ def scan_batch(universe, batch_size=40, retry_failed=False):
 
     pending = pending[:max(1, int(batch_size))]
 
-    for n, (i, key, row) in enumerate(pending):
-        outcome = _scan_one_status(row)
-        records[key] = {
-            "symbol": str(row.get("symbol", "")),
-            "exchange": str(row.get("exchange", "")),
-            "status": outcome["status"],
-            "reason": outcome.get("reason", ""),
-            "candidate": bool(outcome.get("candidate", False)),
-            "result": outcome.get("result")
-        }
-
-        if n < len(pending) - 1:
-            time.sleep(.35)
+    # Bounded concurrency avoids slow sequential batches and limits provider load.
+    with ThreadPoolExecutor(max_workers=max(1, min(int(workers), 12))) as pool:
+        futures = {pool.submit(_scan_one_status, row): (i, key, row) for i, key, row in pending}
+        for future in as_completed(futures):
+            i, key, row = futures[future]
+            try:
+                outcome = future.result()
+            except Exception as exc:
+                outcome = {"status": "failed", "reason": str(exc)[:180]}
+            records[key] = {
+                "symbol": str(row.get("symbol", "")),
+                "exchange": str(row.get("exchange", "")),
+                "status": outcome["status"],
+                "reason": outcome.get("reason", ""),
+                "candidate": bool(outcome.get("candidate", False)),
+                "result": outcome.get("result")
+            }
 
     state["records"] = records
     state["updated"] = pd.Timestamp.now().isoformat()
