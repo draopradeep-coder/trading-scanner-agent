@@ -6,7 +6,7 @@ from scanner_engine import scan_batch, load_progress, clear_progress
 from market_regime import detect_market_regime
 from paper_signal_journal import record_signal, load_journal
 
-st.set_page_config(page_title="TraderPrp | Automatic Scanner",page_icon="",layout="wide")
+st.set_page_config(page_title="TraderPrp | Automatic Scanner",layout="wide")
 st.title("Automatic Stock Scanner")
 st.caption("Daily-bar momentum and swing candidates across the loaded NSE/BSE cash-equity universe. Not intraday live signals.")
 st.caption("Scanner build: BSE fallback v3 | cache refresh")
