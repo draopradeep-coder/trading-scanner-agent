@@ -95,7 +95,7 @@ with st.expander("Full scanner backup / restore", expanded=False):
                 f'{str(row.get("exchange", "")).upper()}:{str(row.get("symbol", "")).strip()}'
                 for row in universe.to_dict("records")
             ]
-            expected_fingerprint = hashlib.sha256("\\n".join(universe_keys).encode()).hexdigest()
+            expected_fingerprint = hashlib.sha256("\n".join(universe_keys).encode()).hexdigest()
             if restored.get("universe_fingerprint") != expected_fingerprint:
                 raise ValueError("This backup belongs to a different stock-universe snapshot. Existing progress was not changed.")
             temp_path = "scanner_progress.restore.tmp"
