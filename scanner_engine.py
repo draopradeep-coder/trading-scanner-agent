@@ -61,7 +61,8 @@ def _scan_one_status(row):
         if extension_pct>8: quality_warnings.append("Price extended >8% above SMA20")
         if atr_above_sma20>2: quality_warnings.append("Price more than 2 ATR above SMA20")
         if rsi>=70: quality_warnings.append("RSI overbought (warning only)")
-        if risk_pct>8: quality_warnings.append("Stop distance exceeds 8% of entry")        if not breakout: quality_warnings.append("Awaiting close above prior 20-session high for breakout confirmation")
+                if risk_pct>8: quality_warnings.append("Stop distance exceeds 8% of entry")
+        if not breakout: quality_warnings.append("Awaiting close above prior 20-session high for breakout confirmation")
         result={"symbol":symbol,"exchange":exchange,"ticker":ticker,"price":round(price,2),"rsi14":round(rsi,1),"atr14":round(atr,2),"volume_ratio":round(volratio,2),"sma20":round(sma20,2),"sma50":round(sma50,2),"breakout20":bool(breakout),"trend_up":bool(trend),"score":score,"tier":_tier(score),"entry":round(entry,2),"stop_loss":round(stop,2),"target1":round(entry+risk,2),"target2":round(entry+2*risk,2),"target3":round(entry+3*risk,2),"setup":"Swing / momentum (daily data)","quality_warnings":quality_warnings,"extension_pct":round(extension_pct,2),"atr_above_sma20":round(atr_above_sma20,2),"risk_pct":round(risk_pct,2)}
         return {"status":"analyzed","result":result,"candidate":score>=40}
     except Exception as e:
