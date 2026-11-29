@@ -10,6 +10,11 @@ pages = {
         st.Page("pages/1_Stock_Universe.py", title="Stock Universe", icon="📚"),
         st.Page("pages/2_Automatic_Scanner.py", title="Automatic Scanner", icon="🔎"),
     ],
+    "Trade Planning": [
+        st.Page("pages/9_Monday_Trade_Plan.py", title="Monday Trade Plan", icon="🗓️"),
+        st.Page("pages/8_Trade_Monitor.py", title="Trade Monitor", icon="📈"),
+        st.Page("pages/7_Intraday_Analyzer.py", title="Intraday Analyzer", icon="⚡"),
+    ],
     "Market Intelligence": [
         st.Page("pages/3_Market_Breadth.py", title="Market Breadth", icon="📊"),
         st.Page("pages/4_Sector_Rotation.py", title="Sector Rotation", icon="🏭"),
@@ -17,8 +22,6 @@ pages = {
     "Tools": [
         st.Page("pages/5_Excel_Dashboard.py", title="Excel Dashboard", icon="📁"),
         st.Page("pages/6_Historical_Backtest.py", title="Historical Backtest", icon="🧪"),
-        st.Page("pages/7_Intraday_Analyzer.py", title="Intraday Analyzer", icon="⚡"),
-        st.Page("pages/8_Trade_Monitor.py", title="Trade Monitor", icon="📈"),
     ],
 }
 
