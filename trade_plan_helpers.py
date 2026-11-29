@@ -1,32 +1,19 @@
 import pandas as pd
 from scanner_engine import load_progress
-
-def load_trade_plan_candidates(limit=30):
-    progress = load_progress()
-    if not progress or not progress.get("records"):
-        return None, None, "No saved scanner results found. Run Automatic Scanner first."
-    records = progress.get("records", {})
-    rows = [
-        rec.get("result") for rec in records.values()
-        if rec.get("status") == "analyzed" and rec.get("candidate") and isinstance(rec.get("result"), dict)
-    ]
-    if not rows:
-        return progress, None, "No qualifying candidates in the saved scan yet."
-    df = pd.DataFrame(rows)
-    required = ["symbol", "exchange", "price", "entry", "stop_loss", "target1", "target2", "target3", "score"]
-    missing = [c for c in required if c not in df.columns]
-    if missing:
-        return progress, None, "Saved scanner results are missing: " + ", ".join(missing)
-    df = df.dropna(subset=["price", "entry", "stop_loss", "target1", "target2", "target3"])
-    df = df[(df["entry"] > df["stop_loss"]) & (df["target1"] > df["entry"])]
-    sort_cols = [c for c in ["score", "volume_ratio"] if c in df.columns]
-    if sort_cols:
-        df = df.sort_values(sort_cols, ascending=False)
-    df = df.head(limit).copy()
-    if df.empty:
-        return progress, None, "No valid long-side risk/reward plans were found."
-    risk = df["entry"] - df["stop_loss"]
-    df["rr_t1"] = (df["target1"] - df["entry"]) / risk
-    df["rr_t2"] = (df["target2"] - df["entry"]) / risk
-    df["rr_t3"] = (df["target3"] - df["entry"]) / risk
-    return progress, df, None
+def load_trade_plan_candidates(limit=200, min_score=40):
+    progress=load_progress()
+    if not progress or not progress.get("records"): return None,None,"No saved scanner results found. Run Automatic Scanner first."
+    rows=[rec.get("result") for rec in progress["records"].values() if rec.get("status")=="analyzed" and isinstance(rec.get("result"),dict)]
+    if not rows:return progress,None,"No successful analysis records are available yet."
+    df=pd.DataFrame(rows); required=["symbol","exchange","price","entry","stop_loss","target1","target2","target3","score"]
+    missing=[c for c in required if c not in df.columns]
+    if missing:return progress,None,"Missing saved fields: "+", ".join(missing)
+    df=df.dropna(subset=["price","entry","stop_loss","target1","target2","target3","score"])
+    df=df[(df.entry>df.stop_loss)&(df.target1>df.entry)&(df.score>=min_score)].copy()
+    if df.empty:return progress,None,f"No valid setups with score >= {min_score}."
+    df["stars"]=df.score.apply(lambda s:"★★★★★" if s>=85 else "★★★★☆" if s>=70 else "★★★☆☆" if s>=55 else "★★☆☆☆")
+    cols=[c for c in ["score","breakout20","volume_ratio","trend_up"] if c in df.columns]
+    df=df.sort_values(cols,ascending=[False]*len(cols))
+    risk=df.entry-df.stop_loss
+    for n in (1,2,3):df[f"rr_t{n}"]=(df[f"target{n}"]-df.entry)/risk
+    return progress,df.head(limit).copy(),None
