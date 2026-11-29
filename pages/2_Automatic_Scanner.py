@@ -9,7 +9,7 @@ from paper_signal_journal import record_signal, load_journal
 st.set_page_config(page_title="TraderPrp | Automatic Scanner",layout="wide")
 st.title("Automatic Stock Scanner")
 st.caption("Daily-bar momentum and swing candidates across the loaded NSE/BSE cash-equity universe. Not intraday live signals.")
-st.caption("Scanner build: BSE fallback v3 | cache refresh")
+st.caption("Scanner build: BSE fallback v3 | 12-worker throughput tuning")
 
 @st.cache_data(ttl=3600,show_spinner=False)
 def get_universe():
@@ -77,9 +77,9 @@ if fresh:
     st.success("Progress cleared. Press Scan Next 1000 or Scan All Remaining.")
 should_scan=resume or retry or st.session_state.get("auto_scan_all",False)
 if should_scan:
-    with st.spinner("Scanning daily stock data in batches of 1000..."):
+    with st.spinner("Scanning up to 1000 stocks with 12 workers..."):
         try:
-            candidates,summary,status=scan_batch(universe,batch_size=1000,retry_failed=retry)
+            candidates,summary,status=scan_batch(universe,batch_size=1000,retry_failed=retry,workers=12)
             st.session_state["scan_candidates"]=candidates
             st.session_state["scan_summary"]=summary
             st.session_state["scan_status"]=status

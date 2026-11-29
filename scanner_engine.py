@@ -44,7 +44,7 @@ def _scan_one_status(row):
     df = None
     last_error = ""
 
-    for attempt in range(3):
+    for attempt in range(2):
         try:
             df = yf.download(
                 ticker, period="6mo", interval="1d",
@@ -57,7 +57,7 @@ def _scan_one_status(row):
             last_error = str(e)[:180]
 
         if attempt < 2:
-            time.sleep(1.5 * (2 ** attempt))
+            time.sleep(0.75 * (2 ** attempt))
 
     if df is None or df.empty or len(df) < 55:
         return {"status": "failed", "reason": last_error or "Insufficient data"}
@@ -175,7 +175,7 @@ def clear_progress():
         pass
 
 
-def scan_batch(universe, batch_size=200, retry_failed=False, workers=8):
+def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
     rows = universe.to_dict("records")
     keys = [
         f'{str(row.get("exchange", "")).upper()}:{str(row.get("symbol", " ")).strip()}'
