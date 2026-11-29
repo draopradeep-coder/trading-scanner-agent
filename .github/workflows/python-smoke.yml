@@ -2,7 +2,7 @@ name: Python smoke checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/testing-readiness]
   pull_request:
     branches: [main]
 
