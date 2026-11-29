@@ -65,7 +65,7 @@ st.caption("Universe size is not completed scan coverage. Progress is stored loc
 progress=load_progress()
 if progress and progress.get("records"): st.info(f"Saved progress: {len(progress['records'])} records. Resume, retry failed stocks, or start fresh.")
 c1,c2,c3,c4=st.columns(4)
-with c1: resume=st.button("â¶ï¸ Scan Next 200",type="primary",use_container_width=True)
+with c1: resume=st.button("â¶ï¸ Scan Next 1000",type="primary",use_container_width=True)
 with c2: scan_all=st.button("â¡ Scan All Remaining",use_container_width=True)
 with c3: retry=st.button("ð Retry Failed",use_container_width=True)
 with c4: fresh=st.button("ð§¹ Start Fresh",use_container_width=True)
@@ -74,12 +74,12 @@ if scan_all:
 if fresh:
     st.session_state["auto_scan_all"]=False
     clear_progress()
-    st.success("Progress cleared. Press Scan Next 200 or Scan All Remaining.")
+    st.success("Progress cleared. Press Scan Next 1000 or Scan All Remaining.")
 should_scan=resume or retry or st.session_state.get("auto_scan_all",False)
 if should_scan:
-    with st.spinner("Scanning daily stock data in batches of 200..."):
+    with st.spinner("Scanning daily stock data in batches of 1000..."):
         try:
-            candidates,summary,status=scan_batch(universe,batch_size=200,retry_failed=retry)
+            candidates,summary,status=scan_batch(universe,batch_size=1000,retry_failed=retry)
             st.session_state["scan_candidates"]=candidates
             st.session_state["scan_summary"]=summary
             st.session_state["scan_status"]=status
@@ -103,7 +103,7 @@ if progress:
     c.metric("Failed",failed)
     d.metric("Remaining",remaining)
     st.progress(min(1.0,len(records)/max(total,1)))
-    st.caption(f"Last saved: {progress.get('updated','unknown')} Â· Batch size: 200")
+    st.caption(f"Last saved: {progress.get('updated','unknown')} Â· Batch size: 1000")
 candidates=st.session_state.get("scan_candidates")
 if candidates is None and progress:
     candidates=pd.DataFrame([x.get("result") for x in progress.get("records",{}).values() if x.get("status")=="analyzed" and x.get("candidate") and x.get("result")])
