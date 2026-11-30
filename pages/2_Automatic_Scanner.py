@@ -46,10 +46,43 @@ def get_universe_data(cache_version="bse-fallback-v3"):
     # cache_version intentionally invalidates older NSE-only universe cache entries.
     return load_full_universe()
 
+st.subheader("Stock Universe JSON fallback")
+st.caption("If exchange masters fail, upload a JSON list. Supported: list of rows or object containing stocks/universe/data. Each row needs symbol and exchange (NSE/BSE).")
+uploaded_universe = st.file_uploader("Upload stock-universe JSON", type=["json"], key="stock_universe_json_upload")
+manual_universe = None
+if uploaded_universe is not None:
+    try:
+        payload = json.load(uploaded_universe)
+        if isinstance(payload, dict):
+            payload = payload.get("stocks", payload.get("universe", payload.get("data", payload)))
+        if isinstance(payload, dict):
+            payload = list(payload.values())
+        if not isinstance(payload, list):
+            raise ValueError("JSON must contain a list of stock rows.")
+        rows=[]
+        for item in payload:
+            if not isinstance(item, dict): continue
+            symbol=str(item.get("symbol",item.get("SYMBOL",item.get("ticker",item.get("code",""))))).strip()
+            exchange=str(item.get("exchange",item.get("EXCHANGE",""))).strip().upper()
+            if exchange in ("12","BSE"): exchange="BSE"
+            if exchange in ("1","NSE"): exchange="NSE"
+            name=str(item.get("name",item.get("NAME",item.get("company","")))).strip()
+            if symbol and exchange in ("NSE","BSE"):
+                rows.append({"symbol":symbol,"name":name,"isin":str(item.get("isin","")),"exchange":exchange,"series":str(item.get("series","EQ"))})
+        manual_universe=pd.DataFrame(rows).drop_duplicates(["exchange","symbol"]).reset_index(drop=True)
+        if manual_universe.empty: raise ValueError("No valid NSE/BSE rows. Each row needs symbol and exchange.")
+        st.success(f"JSON validated: {len(manual_universe):,} unique stocks.")
+    except Exception as exc:
+        st.error(f"Stock-universe JSON error: {exc}")
+        manual_universe=None
+
 try:
-    universe,source_errors=get_universe_data("bse-fallback-v3")
+    if manual_universe is not None:
+        universe,source_errors=manual_universe,["Stock universe supplied by uploaded JSON."]
+    else:
+        universe,source_errors=get_universe_data("bse-fallback-v3")
 except Exception as e:
-    st.error(f"Unable to load universe: {e}")
+    st.error(f"Unable to load exchange universe. Upload a JSON stock list above to continue. Details: {e}")
     st.stop()
 if source_errors:
     fallback_notes=[str(error) for error in source_errors if "fallback." in str(error)]
