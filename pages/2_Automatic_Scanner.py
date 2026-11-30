@@ -107,7 +107,20 @@ with st.expander("Full scanner backup / restore", expanded=False):
             st.rerun()
         except Exception as exc:
             st.error(f"Backup restore failed: {exc}")
+# Prevent prior-day session-state candidate tables from being displayed as fresh.
+from datetime import datetime
+from zoneinfo import ZoneInfo
+today_ist = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+if st.session_state.get("scanner_display_date") != today_ist:
+    st.session_state.pop("scan_candidates", None)
+    st.session_state.pop("scan_summary", None)
+    st.session_state.pop("scan_status", None)
+    st.session_state["scanner_display_date"] = today_ist
+
 progress=load_progress()
+if progress and progress.get("scan_date") != today_ist:
+    clear_progress()
+    progress = None
 if progress and progress.get("records"): st.info(f"Saved progress: {len(progress['records'])} records. Resume, retry failed stocks, or start fresh.")
 c1,c2,c3,c4=st.columns(4)
 with c1: resume=st.button("Scan Next 1000",type="primary",use_container_width=True)
