@@ -1,6 +1,8 @@
 
 """Daily technical scanner for NSE/BSE cash equities; resumable local progress."""
 import json, os, time, hashlib
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import pandas as pd
 import numpy as np
@@ -183,17 +185,21 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
     ]
     fingerprint = hashlib.sha256("\n".join(keys).encode()).hexdigest()
     state = load_progress() or {}
+    scan_date = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
 
-    if state.get("universe_fingerprint") != fingerprint:
+    # Force a fresh technical snapshot each Indian trading-calendar day.
+    if state.get("scan_date") != scan_date or state.get("universe_fingerprint") != fingerprint:
         state = {
             "records": {},
             "universe_total": len(rows),
-            "universe_fingerprint": fingerprint
+            "universe_fingerprint": fingerprint,
+            "scan_date": scan_date
         }
 
     records = state.get("records", {})
     state["universe_total"] = len(rows)
     state["universe_fingerprint"] = fingerprint
+    state["scan_date"] = scan_date
     pending = []
 
     for i, row in enumerate(rows):
