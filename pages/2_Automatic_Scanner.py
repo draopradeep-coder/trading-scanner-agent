@@ -176,48 +176,51 @@ with c2: scan_all=st.button("Scan All Remaining",use_container_width=True)
 with c3: retry=st.button("Retry Failed",use_container_width=True)
 with c4: fresh=st.button("Start Fresh",use_container_width=True)
 if scan_all:
-    st.session_state["auto_scan_all"]=True
-    st.session_state["auto_retry_pass"]=0
+    st.session_state["auto_scan_all"] = True
+    st.session_state["auto_retry_mode"] = False
+    st.session_state["auto_retry_pass"] = 0
 if fresh:
-    st.session_state["auto_scan_all"]=False
+    st.session_state["auto_scan_all"] = False
+    st.session_state["auto_retry_mode"] = False
     clear_progress()
     st.success("Progress cleared. Press Scan Next 1000 or Scan All Remaining.")
-should_scan=resume or retry or st.session_state.get("auto_scan_all",False) or st.session_state.get("auto_retry_mode",False)
+
+should_scan = resume or retry or st.session_state.get("auto_scan_all", False) or st.session_state.get("auto_retry_mode", False)
 if should_scan:
-    with st.spinner("Scanning batch of up to 1000 stocks (12 workers)..."):
-        try:
-            auto_mode=bool(st.session_state.get("auto_scan_all",False))
-            retry_mode=bool(retry or st.session_state.get("auto_retry_mode",False))
-            candidates,summary,status=scan_batch(universe,batch_size=1000,retry_failed=retry_mode,workers=12)
-            st.session_state["scan_candidates"]=candidates
-            st.session_state["scan_summary"]=summary
-            st.session_state["scan_status"]=status
-            if auto_mode and summary.get("pending",0)>0:
+    auto_mode = bool(st.session_state.get("auto_scan_all", False))
+    retry_mode = bool(retry or st.session_state.get("auto_retry_mode", False))
+    try:
+        # Keep each network batch modest and persist it before the next rerun.
+        batch_size = 250 if auto_mode or retry_mode else 1000
+        candidates, summary, status = scan_batch(universe, batch_size=batch_size, retry_failed=retry_mode, workers=12)
+        st.session_state["scan_candidates"] = candidates
+        st.session_state["scan_summary"] = summary
+        st.session_state["scan_status"] = status
+        if auto_mode:
+            if summary.get("pending", 0) > 0:
+                st.session_state["auto_scan_all"] = True
                 st.rerun()
-            if auto_mode:
-                if int(summary.get("failed",0))>0:
-                    st.session_state["auto_scan_all"]=False
-                    st.session_state["auto_retry_mode"]=True
-                    st.session_state["auto_retry_pass"]=int(st.session_state.get("auto_retry_pass",0))+1
-                    st.rerun()
-                st.session_state["auto_scan_all"]=False
-                st.session_state["auto_retry_mode"]=False
-                st.session_state["auto_retry_pass"]=0
-                st.success("Scan-all run completed. Failed data retrievals remain separately marked.")
-            elif st.session_state.get("auto_retry_mode",False):
-                # Continue draining the retry queue until all failed rows have
-                # had one retry (retry_count >= 1), regardless of queue size.
-                saved=load_progress() or {}
-                recs=saved.get("records",{}).values()
-                untried_failures=sum(1 for rec in recs if rec.get("status")=="failed" and int(rec.get("retry_count",0))<1)
-                if untried_failures>0:
-                    st.rerun()
-                st.session_state["auto_retry_mode"]=False
-                st.session_state["auto_retry_pass"]=0
-        except Exception as e:
-            st.session_state["auto_scan_all"]=False
-            st.session_state["auto_retry_mode"]=False
-            st.error(f"Scan failed: {e}")
+            if summary.get("failed", 0) > 0:
+                st.session_state["auto_scan_all"] = False
+                st.session_state["auto_retry_mode"] = True
+                st.session_state["auto_retry_pass"] = 0
+                st.rerun()
+            st.session_state["auto_scan_all"] = False
+            st.session_state["auto_retry_mode"] = False
+            st.success("Scan All Remaining finished: all pending stocks processed.")
+        elif retry_mode:
+            saved = load_progress() or {}
+            recs = saved.get("records", {}).values()
+            untried = sum(1 for rec in recs if rec.get("status") == "failed" and int(rec.get("retry_count", 0)) < 1)
+            if untried:
+                st.session_state["auto_retry_mode"] = True
+                st.rerun()
+            st.session_state["auto_retry_mode"] = False
+            st.success("Retry pass finished. Remaining failures are listed separately.")
+    except Exception as e:
+        st.session_state["auto_scan_all"] = False
+        st.session_state["auto_retry_mode"] = False
+        st.error(f"Scanner batch failed; saved progress is preserved: {e}")
 progress=load_progress()
 if progress:
     records=progress.get("records",{})
