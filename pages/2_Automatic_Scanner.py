@@ -10,7 +10,7 @@ from paper_signal_journal import record_signal, load_journal
 st.set_page_config(page_title="TraderPrp | Automatic Scanner",layout="wide")
 st.title("Automatic Stock Scanner")
 st.caption("Daily-bar momentum and swing candidates across the loaded NSE/BSE cash-equity universe. Not intraday live signals.")
-st.caption("Scanner build: v5 | normalized symbol keys + isolated retry queue")
+st.caption("Scanner build: v6 | deduplicated restore fingerprint + isolated retry queue")
 
 def canonical_stock_key(row):
     exchange = str(row.get("exchange", "")).strip().upper()
@@ -134,10 +134,15 @@ with st.expander("Full scanner backup / restore", expanded=False):
             restored_records = restored.get("records")
             if not isinstance(restored_records, dict):
                 raise ValueError("Backup does not contain a valid records object.")
-            universe_keys = [
-                canonical_stock_key(row)
-                for row in universe.to_dict("records")
-            ]
+            # Match scanner_engine fingerprinting: canonicalize and deduplicate keys,
+            # preserving the first row/order exactly as scan_batch does.
+            universe_keys = []
+            seen_keys = set()
+            for row in universe.to_dict("records"):
+                key = canonical_stock_key(row)
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    universe_keys.append(key)
             expected_fingerprint = hashlib.sha256("\n".join(universe_keys).encode()).hexdigest()
             if restored.get("universe_fingerprint") != expected_fingerprint:
                 raise ValueError("This backup belongs to a different stock-universe snapshot. Existing progress was not changed.")
@@ -248,7 +253,7 @@ if candidates is not None and not candidates.empty:
         view=view[view["tier"].isin(["A+","A"])]
         st.info("Sideways/mixed market: showing A+/A tier only.")
     st.subheader("Position Sizing & Risk Planner")
-    capital=st.number_input("Total trading capital available (INR)",min_value=1000,value=100000,step=5000)
+    capital=st.number_input("Total trading capital available (INR)",min_value=1000,value=25000,step=5000)
     risk_pct=st.slider("Risk budget per trade (% of capital)",min_value=0.25,max_value=3.0,value=1.0,step=0.25)
     risk_budget=capital*risk_pct/100
     st.metric("Risk budget per trade",f"INR {risk_budget:,.2f}")
