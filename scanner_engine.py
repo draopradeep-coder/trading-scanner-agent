@@ -189,12 +189,26 @@ def clear_progress():
         pass
 
 
+def _canonical_key(row):
+    exchange = str(row.get("exchange", "")).strip().upper()
+    symbol = str(row.get("symbol", "")).strip().upper()
+    symbol = symbol.removesuffix(".NS").removesuffix(".BO")
+    return f"{exchange}:{symbol}"
+
+
 def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
+    # Normalize and deduplicate the input before fingerprinting or scheduling.
     rows = universe.to_dict("records")
-    keys = [
-        f'{str(row.get("exchange", "")).upper()}:{str(row.get("symbol", " ")).strip()}'
-        for row in rows
-    ]
+    unique_rows = {}
+    for row in rows:
+        key = _canonical_key(row)
+        if key not in unique_rows:
+            row = dict(row)
+            row["symbol"] = str(row.get("symbol", "")).strip().upper().removesuffix(".NS").removesuffix(".BO")
+            row["exchange"] = str(row.get("exchange", "")).strip().upper()
+            unique_rows[key] = row
+    rows = list(unique_rows.values())
+    keys = [_canonical_key(row) for row in rows]
     fingerprint = hashlib.sha256("\n".join(keys).encode()).hexdigest()
     state = load_progress() or {}
     scan_date = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
@@ -216,7 +230,7 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
     failed_retry_queue = []
 
     for i, row in enumerate(rows):
-        key = f'{str(row.get("exchange", "")).upper()}:{str(row.get("symbol", "")).strip()}'
+        key = _canonical_key(row)
         existing = records.get(key)
 
         if existing and existing.get("status") == "analyzed":
