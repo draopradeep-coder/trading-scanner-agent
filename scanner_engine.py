@@ -296,7 +296,7 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
         "analyzed": sum(v.get("status") == "analyzed" for v in records.values()),
         "failed": sum(v.get("status") == "failed" for v in records.values()),
         "candidates": len(candidates),
-        "pending": max(0, len(rows) - len(records)),
+        "pending": max(0, len(set(keys)) - len(records)),
         "updated": state["updated"]
     }
 
