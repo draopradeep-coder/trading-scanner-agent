@@ -1,0 +1,32 @@
+import tempfile
+from unittest.mock import patch
+import pandas as pd
+import scanner_engine as se
+
+
+def test_canonical_key_strips_exchange_suffix():
+    assert se._canonical_key({"exchange": "nse", "symbol": "abc.NS"}) == "NSE:ABC"
+    assert se._canonical_key({"exchange": "BSE", "symbol": "abc.BO"}) == "BSE:ABC"
+
+
+def test_scan_batch_deduplicates_normalized_universe_and_counts_pending():
+    universe = pd.DataFrame([
+        {"exchange": "NSE", "symbol": "ABC"},
+        {"exchange": "NSE", "symbol": "ABC.NS"},
+        {"exchange": "BSE", "symbol": "XYZ.BO"},
+    ])
+    outcomes = []
+    def fake_scan(row):
+        outcomes.append(row["symbol"])
+        return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50}, "candidate": True}
+
+    with tempfile.TemporaryDirectory() as tmp:
+        state_file = tmp + "/progress.json"
+        with patch.object(se, "STATE_FILE", state_file), patch.object(se, "_scan_one_status", fake_scan):
+            candidates, summary, status = se.scan_batch(universe, batch_size=1000, workers=2)
+            assert len(outcomes) == 2
+            assert summary["requested"] == 2
+            assert summary["analyzed"] == 2
+            assert summary["pending"] == 0
+            assert len(candidates) == 2
+            assert len(status) == 2
