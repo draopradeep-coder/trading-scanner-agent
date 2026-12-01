@@ -10,7 +10,7 @@ from paper_signal_journal import record_signal, load_journal
 st.set_page_config(page_title="TraderPrp | Automatic Scanner",layout="wide")
 st.title("Automatic Stock Scanner")
 st.caption("Daily-bar momentum and swing candidates across the loaded NSE/BSE cash-equity universe. Not intraday live signals.")
-st.caption("Scanner build: v6 | deduplicated restore fingerprint + isolated retry queue")
+st.caption("Scanner build: v7 | short resumable batches + paced provider retries")
 
 def canonical_stock_key(row):
     exchange = str(row.get("exchange", "")).strip().upper()
@@ -191,7 +191,7 @@ if should_scan:
     retry_mode = bool(retry or st.session_state.get("auto_retry_mode", False))
     try:
         # Smaller auto batches reduce Streamlit request timeouts; each batch is checkpointed.
-        batch_size = 250 if auto_mode or retry_mode else 1000
+        batch_size = 40 if auto_mode or retry_mode else 1000
         before = load_progress() or {}
         before_count = len(before.get("records", {}))
         with st.spinner(f"Scanning batch of up to {batch_size} stocks and saving checkpoint..."):
