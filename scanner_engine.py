@@ -46,34 +46,42 @@ def _scan_one_status(row):
     df = None
     last_error = ""
 
-    for attempt in range(2):
+    # Conservative retries and concurrency reduce provider throttling.
+    for attempt in range(3):
         try:
             df = yf.download(
                 ticker, period="6mo", interval="1d",
-                auto_adjust=True, progress=False, threads=False
+                auto_adjust=True, progress=False, threads=False, timeout=20
             )
             if df is not None and not df.empty and len(df) >= 55:
                 break
             last_error = "Insufficient or unavailable daily data"
         except Exception as e:
-            last_error = str(e)[:180]
+            last_error = (type(e).__name__ + ": " + str(e))[:180]
 
-        if attempt == 0:
-            time.sleep(0.75)
+        if attempt < 2:
+            time.sleep(1.5 * (attempt + 1))
 
     if df is None or df.empty or len(df) < 55:
         return {"status": "failed", "reason": last_error or "Insufficient data"}
 
     try:
         if isinstance(df.columns, pd.MultiIndex):
-            # yfinance versions may return either field-first or ticker-first columns.
-            field_names = {"Open", "High", "Low", "Close", "Volume"}
-            chosen_level = next(
-                (level for level in range(df.columns.nlevels)
-                 if field_names.intersection(set(df.columns.get_level_values(level)))),
-                0
-            )
-            df.columns = df.columns.get_level_values(chosen_level)
+            # Select requested ticker explicitly if present; support both layouts.
+            ticker_levels = [
+                level for level in range(df.columns.nlevels)
+                if ticker in set(map(str, df.columns.get_level_values(level)))
+            ]
+            if ticker_levels:
+                df = df.xs(ticker, axis=1, level=ticker_levels[0], drop_level=True)
+            if isinstance(df.columns, pd.MultiIndex):
+                field_names = {"Open", "High", "Low", "Close", "Volume"}
+                chosen_level = next(
+                    (level for level in range(df.columns.nlevels)
+                     if field_names.intersection(set(map(str, df.columns.get_level_values(level))))),
+                    0
+                )
+                df.columns = df.columns.get_level_values(chosen_level)
 
         required = ("Close", "High", "Low", "Volume")
         missing = [field for field in required if field not in df.columns]
@@ -196,7 +204,7 @@ def _canonical_key(row):
     return f"{exchange}:{symbol}"
 
 
-def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
+def scan_batch(universe, batch_size=200, retry_failed=False, workers=4):
     # Normalize and deduplicate the input before fingerprinting or scheduling.
     rows = universe.to_dict("records")
     unique_rows = {}
@@ -270,7 +278,7 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
             except OSError:
                 pass
 
-    with ThreadPoolExecutor(max_workers=max(1, min(int(workers), 12))) as pool:
+    with ThreadPoolExecutor(max_workers=max(1, min(int(workers), 4))) as pool:
         futures = {pool.submit(_scan_one_status, row): (i, key, row) for i, key, row in pending}
         for future in as_completed(futures):
             i, key, row = futures[future]
