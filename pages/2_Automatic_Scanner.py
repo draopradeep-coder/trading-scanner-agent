@@ -191,11 +191,11 @@ if should_scan:
     retry_mode = bool(retry or st.session_state.get("auto_retry_mode", False))
     try:
         # Smaller auto batches reduce Streamlit request timeouts; each batch is checkpointed.
-        batch_size = 100 if auto_mode or retry_mode else 1000
+        batch_size = 250 if auto_mode or retry_mode else 1000
         before = load_progress() or {}
         before_count = len(before.get("records", {}))
         with st.spinner(f"Scanning batch of up to {batch_size} stocks and saving checkpoint..."):
-            candidates, summary, status = scan_batch(universe, batch_size=batch_size, retry_failed=retry_mode, workers=8)
+            candidates, summary, status = scan_batch(universe, batch_size=batch_size, retry_failed=retry_mode, workers=4)
         st.session_state["scan_candidates"] = candidates
         st.session_state["scan_summary"] = summary
         st.session_state["scan_status"] = status
@@ -208,14 +208,14 @@ if should_scan:
                 else:
                     st.session_state["auto_scan_all"] = True
                     st.rerun()
-            elif summary.get("failed", 0) > 0:
-                st.session_state["auto_scan_all"] = False
-                st.session_state["auto_retry_mode"] = True
-                st.rerun()
             else:
+                # Scan All processes the universe once; retries are separate.
                 st.session_state["auto_scan_all"] = False
                 st.session_state["auto_retry_mode"] = False
-                st.success("Scan All finished: every stock was processed; any unavailable data is shown as failed.")
+                if summary.get("failed", 0) > 0:
+                    st.warning(f"Scan All reached the end of the universe. {summary.get('failed', 0)} stocks failed data retrieval; retry them separately.")
+                else:
+                    st.success("Scan All finished: every stock was successfully analyzed.")
         elif retry_mode:
             saved = load_progress() or {}
             recs = saved.get("records", {}).values()
