@@ -172,7 +172,7 @@ if progress and progress.get("scan_date") != today_ist:
 if progress and progress.get("records"): st.info(f"Saved progress: {len(progress['records'])} records. Resume unscanned stocks or retry failed stocks separately.")
 c1,c2,c3,c4=st.columns(4)
 with c1: resume=st.button("Scan Next 1000",type="primary",use_container_width=True)
-with c2: scan_all=st.button("Scan All Remaining",use_container_width=True)
+with c2: scan_all=st.button("Generate Tomorrow Recommendations (Scan All)",use_container_width=True)
 with c3: retry=st.button("Retry Failed",use_container_width=True)
 with c4: fresh=st.button("Start Fresh",use_container_width=True)
 if scan_all:
@@ -247,11 +247,16 @@ if candidates is not None and not candidates.empty:
     if "tier" not in candidates.columns:
         candidates["tier"]=candidates["score"].apply(lambda x:"A+" if x>=85 else "A" if x>=70 else "B" if x>=55 else "C")
     candidates=candidates.sort_values(["score","volume_ratio"],ascending=False).reset_index(drop=True)
-    st.subheader("Ranked Candidates")
-    st.caption("Tier labels reflect indicator confluence, not probability.")
-    st.caption("Plan status is a research label only: daily data is not a live trigger. Confirm price/volume before paper entry.")
+    from datetime import timedelta
+next_market_day = datetime.now(ZoneInfo("Asia/Kolkata")).date() + timedelta(days=1)
+while next_market_day.weekday() >= 5:
+    next_market_day += timedelta(days=1)
+st.subheader(f"Tomorrow's Stock Recommendations | {next_market_day.strftime('%d %b %Y')}")
+st.caption("Ranked daily-bar setups for the next weekday session. Exchange holidays are not automatically verified.")
+    st.caption("Default recommendations show A+/A tiers only; ratings measure indicator confluence, not probability.")
+    st.caption("Plan status is research only, not a live trigger. Confirm price/volume before paper entry. Results may be incomplete if universe scanning is unfinished.")
     f1,f2=st.columns(2)
-    tier_filter=f1.multiselect("Show tiers",["A+","A","B","C"],default=["A+","A","B","C"])
+    tier_filter=f1.multiselect("Recommendation tiers",["A+","A","B","C"],default=["A+","A"])
     exchange=f2.selectbox("Exchange filter",["All","NSE","BSE"])
     view=candidates[candidates["tier"].isin(tier_filter)].copy()
     if exchange!="All": view=view[view["exchange"]==exchange]
