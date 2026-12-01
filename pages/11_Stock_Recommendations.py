@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 from trade_plan_helpers import load_trade_plan_candidates
 from trade_management import update_trade_status
+from trade_monitor_store import save_trade_rows
 st.set_page_config(page_title="TraderPrp | Stock Recommendations",page_icon="🎯",layout="wide")
 st.title("🎯 Stock Recommendations")
 st.caption("Ranked technical watchlist from successfully analysed stocks · NSE/BSE cash equities")
@@ -34,6 +35,6 @@ if st.button("Add to Trade Monitor (paper)",type="primary"):
  trades=st.session_state.setdefault("monitor_trades",[])
  if not any(t.get("symbol")==pick and t.get("entry")==float(row.entry) for t in trades):
   snap=update_trade_status(float(row.entry),float(row.stop_loss),[float(row.target1),float(row.target2),float(row.target3)],float(row.entry),remaining_qty=qty or 1)
-  trades.insert(0,{"symbol":pick,"exchange":row.exchange,"entry":float(row.entry),"stop_loss":float(row.stop_loss),"target1":float(row.target1),"target2":float(row.target2),"target3":float(row.target3),"ltp":float(row.entry),"quantity":qty or 1,"source":"Stock Recommendations",**snap});st.success("Added for paper monitoring.")
+  trades.insert(0,{"symbol":pick,"exchange":row.exchange,"entry":float(row.entry),"stop_loss":float(row.stop_loss),"target1":float(row.target1),"target2":float(row.target2),"target3":float(row.target3),"ltp":float(row.entry),"quantity":qty or 1,"source":"Stock Recommendations",**snap});save_trade_rows(trades);st.success("Added for paper monitoring and saved.")
  else:st.info("Already added.")
 st.download_button("Download recommendations CSV",view.to_csv(index=False).encode("utf-8"),"TraderPrp_Recommendations.csv")
