@@ -191,7 +191,7 @@ if should_scan:
     retry_mode = bool(retry or st.session_state.get("auto_retry_mode", False))
     try:
         # Smaller auto batches reduce Streamlit request timeouts; each batch is checkpointed.
-        batch_size = 40 if auto_mode or retry_mode else 1000
+        batch_size = 8 if auto_mode or retry_mode else 1000
         before = load_progress() or {}
         before_count = len(before.get("records", {}))
         with st.spinner(f"Scanning batch of up to {batch_size} stocks and saving checkpoint..."):
