@@ -218,10 +218,13 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
         key = f'{str(row.get("exchange", "")).upper()}:{str(row.get("symbol", "")).strip()}'
         existing = records.get(key)
 
-        if existing and existing.get("status") == "analyzed":
-            continue
-        if existing and existing.get("status") == "failed" and not retry_failed:
-            continue
+        if retry_failed:
+            # Retry mode is intentionally isolated: do not mix in unseen symbols.
+            if not existing or existing.get("status") != "failed":
+                continue
+        else:
+            if existing and existing.get("status") in ("analyzed", "failed"):
+                continue
 
         pending.append((i, key, row))
 
@@ -278,7 +281,8 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
         "analyzed": sum(v.get("status") == "analyzed" for v in records.values()),
         "failed": sum(v.get("status") == "failed" for v in records.values()),
         "candidates": len(candidates),
-        "pending": max(0, len(rows) - len(records)),
+        "pending": sum(1 for row in rows if
+            f'{str(row.get("exchange", "")).upper()}:{str(row.get("symbol", "")).strip()}' not in records),
         "updated": state["updated"]
     }
 
@@ -289,7 +293,7 @@ def scan_universe_with_status(universe, limit=None, workers=6):
     rows = universe if limit is None else universe.head(int(limit))
     clear_progress()
     candidates, summary, status = scan_batch(
-        rows, batch_size=len(rows), retry_failed=True
+        rows, batch_size=len(rows), retry_failed=True, workers=workers
     )
     summary["status_rows"] = status
     return candidates, summary
