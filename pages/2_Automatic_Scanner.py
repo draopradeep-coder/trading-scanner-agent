@@ -195,7 +195,7 @@ if should_scan:
         before = load_progress() or {}
         before_count = len(before.get("records", {}))
         with st.spinner(f"Scanning batch of up to {batch_size} stocks and saving checkpoint..."):
-            candidates, summary, status = scan_batch(universe, batch_size=batch_size, retry_failed=retry_mode, workers=4)
+            candidates, summary, status = scan_batch(universe, batch_size=batch_size, retry_failed=retry_mode, workers=2)
         st.session_state["scan_candidates"] = candidates
         st.session_state["scan_summary"] = summary
         st.session_state["scan_status"] = status
