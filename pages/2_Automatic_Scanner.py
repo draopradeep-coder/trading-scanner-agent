@@ -190,24 +190,32 @@ if should_scan:
     auto_mode = bool(st.session_state.get("auto_scan_all", False))
     retry_mode = bool(retry or st.session_state.get("auto_retry_mode", False))
     try:
-        # Keep each network batch modest and persist it before the next rerun.
-        batch_size = 250 if auto_mode or retry_mode else 1000
-        candidates, summary, status = scan_batch(universe, batch_size=batch_size, retry_failed=retry_mode, workers=12)
+        # Smaller auto batches reduce Streamlit request timeouts; each batch is checkpointed.
+        batch_size = 100 if auto_mode or retry_mode else 1000
+        before = load_progress() or {}
+        before_count = len(before.get("records", {}))
+        with st.spinner(f"Scanning batch of up to {batch_size} stocks and saving checkpoint..."):
+            candidates, summary, status = scan_batch(universe, batch_size=batch_size, retry_failed=retry_mode, workers=8)
         st.session_state["scan_candidates"] = candidates
         st.session_state["scan_summary"] = summary
         st.session_state["scan_status"] = status
+        st.session_state["scan_last_batch"] = summary
         if auto_mode:
             if summary.get("pending", 0) > 0:
-                st.session_state["auto_scan_all"] = True
-                st.rerun()
-            if summary.get("failed", 0) > 0:
+                if len((load_progress() or {}).get("records", {})) <= before_count:
+                    st.session_state["auto_scan_all"] = False
+                    st.error("Scan continuation stopped safely: this batch did not advance saved records. Use Retry Failed or resume later.")
+                else:
+                    st.session_state["auto_scan_all"] = True
+                    st.rerun()
+            elif summary.get("failed", 0) > 0:
                 st.session_state["auto_scan_all"] = False
                 st.session_state["auto_retry_mode"] = True
-                st.session_state["auto_retry_pass"] = 0
                 st.rerun()
-            st.session_state["auto_scan_all"] = False
-            st.session_state["auto_retry_mode"] = False
-            st.success("Scan All Remaining finished: all pending stocks processed.")
+            else:
+                st.session_state["auto_scan_all"] = False
+                st.session_state["auto_retry_mode"] = False
+                st.success("Scan All finished: every stock was processed; any unavailable data is shown as failed.")
         elif retry_mode:
             saved = load_progress() or {}
             recs = saved.get("records", {}).values()
