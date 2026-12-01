@@ -30,3 +30,27 @@ def test_scan_batch_deduplicates_normalized_universe_and_counts_pending():
             assert summary["pending"] == 0
             assert len(candidates) == 2
             assert len(status) == 2
+
+def test_retry_failed_only_retries_failed_records():
+    universe = pd.DataFrame([
+        {"exchange": "NSE", "symbol": "ABC"},
+        {"exchange": "NSE", "symbol": "DEF"},
+    ])
+    with tempfile.TemporaryDirectory() as tmp:
+        state_file = tmp + "/progress.json"
+        def fake_scan(row):
+            return {"status": "failed", "reason": "temporary"}
+        with patch.object(se, "STATE_FILE", state_file), patch.object(se, "_scan_one_status", fake_scan):
+            _, first, _ = se.scan_batch(universe, batch_size=1000, workers=1)
+            assert first["failed"] == 2
+            calls = []
+            def retry_scan(row):
+                calls.append(row["symbol"])
+                return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50, "volume_ratio": 1.0}, "candidate": True}
+            with patch.object(se, "_scan_one_status", retry_scan):
+                candidates, summary, status = se.scan_batch(universe, batch_size=1000, retry_failed=True, workers=1)
+            assert set(calls) == {"ABC", "DEF"}
+            assert summary["analyzed"] == 2
+            assert summary["failed"] == 0
+            assert summary["pending"] == 0
+            assert len(status) == 2
