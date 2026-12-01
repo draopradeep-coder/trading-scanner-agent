@@ -54,3 +54,27 @@ def test_retry_failed_only_retries_failed_records():
             assert summary["failed"] == 0
             assert summary["pending"] == 0
             assert len(status) == 2
+
+
+def test_retry_failed_queue_drains_over_multiple_batches():
+    universe = pd.DataFrame([{"exchange": "NSE", "symbol": f"S{i}"} for i in range(1005)])
+    with tempfile.TemporaryDirectory() as tmp:
+        state_file = tmp + "/progress.json"
+        def initial_fail(row):
+            return {"status": "failed", "reason": "temporary"}
+        with patch.object(se, "STATE_FILE", state_file), patch.object(se, "_scan_one_status", initial_fail):
+            _, first, _ = se.scan_batch(universe, batch_size=1000, workers=1)
+            assert first["failed"] == 1000
+            # Scan remaining 5 normally; failed symbols are retained in state.
+            _, second, _ = se.scan_batch(universe, batch_size=1000, workers=1)
+            assert second["failed"] == 1005
+        retry_calls = []
+        def retry_success(row):
+            retry_calls.append(row["symbol"])
+            return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50, "volume_ratio": 1.0}, "candidate": True}
+        with patch.object(se, "STATE_FILE", state_file), patch.object(se, "_scan_one_status", retry_success):
+            _, retry1, _ = se.scan_batch(universe, batch_size=1000, retry_failed=True, workers=1)
+            assert retry1["analyzed"] == 1000
+            _, retry2, _ = se.scan_batch(universe, batch_size=1000, retry_failed=True, workers=1)
+            assert retry2["analyzed"] == 1005
+        assert len(retry_calls) == 1005
