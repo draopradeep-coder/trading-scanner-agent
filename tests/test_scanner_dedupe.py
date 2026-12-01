@@ -18,7 +18,7 @@ def test_scan_batch_deduplicates_normalized_universe_and_counts_pending():
     outcomes = []
     def fake_scan(row):
         outcomes.append(row["symbol"])
-        return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50}, "candidate": True}
+        return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50, "volume_ratio": 1.0}, "candidate": True}
 
     with tempfile.TemporaryDirectory() as tmp:
         state_file = tmp + "/progress.json"
