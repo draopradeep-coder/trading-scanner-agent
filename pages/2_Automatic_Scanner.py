@@ -205,8 +205,12 @@ if should_scan:
                 st.session_state["auto_retry_pass"]=0
                 st.success("Scan-all run completed. Failed data retrievals remain separately marked.")
             elif st.session_state.get("auto_retry_mode",False):
-                if int(summary.get("failed",0))>0 and int(st.session_state.get("auto_retry_pass",0))<2:
-                    st.session_state["auto_retry_pass"]=int(st.session_state.get("auto_retry_pass",0))+1
+                # Continue draining the retry queue until all failed rows have
+                # had one retry (retry_count >= 1), regardless of queue size.
+                saved=load_progress() or {}
+                recs=saved.get("records",{}).values()
+                untried_failures=sum(1 for rec in recs if rec.get("status")=="failed" and int(rec.get("retry_count",0))<1)
+                if untried_failures>0:
                     st.rerun()
                 st.session_state["auto_retry_mode"]=False
                 st.session_state["auto_retry_pass"]=0
