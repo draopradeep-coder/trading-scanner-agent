@@ -46,21 +46,21 @@ def _scan_one_status(row):
     df = None
     last_error = ""
 
-    # Conservative retries and concurrency reduce provider throttling.
-    for attempt in range(3):
+    # Avoid rapid-fire requests to Yahoo from Streamlit Cloud; its shared IPs
+    # are commonly throttled. Use paced retries and treat empty data explicitly.
+    for attempt in range(2):
         try:
             df = yf.download(
                 ticker, period="6mo", interval="1d",
-                auto_adjust=True, progress=False, threads=False, timeout=20
+                auto_adjust=True, progress=False, threads=False, timeout=25
             )
             if df is not None and not df.empty and len(df) >= 55:
                 break
-            last_error = "Insufficient or unavailable daily data"
+            last_error = "Empty response / insufficient daily history"
         except Exception as e:
             last_error = (type(e).__name__ + ": " + str(e))[:180]
-
-        if attempt < 2:
-            time.sleep(1.5 * (attempt + 1))
+        if attempt == 0:
+            time.sleep(4)
 
     if df is None or df.empty or len(df) < 55:
         return {"status": "failed", "reason": last_error or "Insufficient data"}
@@ -204,7 +204,7 @@ def _canonical_key(row):
     return f"{exchange}:{symbol}"
 
 
-def scan_batch(universe, batch_size=200, retry_failed=False, workers=4):
+def scan_batch(universe, batch_size=200, retry_failed=False, workers=2):
     # Normalize and deduplicate the input before fingerprinting or scheduling.
     rows = universe.to_dict("records")
     unique_rows = {}
@@ -278,7 +278,7 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=4):
             except OSError:
                 pass
 
-    with ThreadPoolExecutor(max_workers=max(1, min(int(workers), 4))) as pool:
+    with ThreadPoolExecutor(max_workers=max(1, min(int(workers), 2))) as pool:
         futures = {pool.submit(_scan_one_status, row): (i, key, row) for i, key, row in pending}
         for future in as_completed(futures):
             i, key, row = futures[future]
