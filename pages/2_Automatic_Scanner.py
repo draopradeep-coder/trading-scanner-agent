@@ -10,7 +10,7 @@ from paper_signal_journal import record_signal, load_journal
 st.set_page_config(page_title="TraderPrp | Automatic Scanner",layout="wide")
 st.title("Automatic Stock Scanner")
 st.caption("Daily-bar momentum and swing candidates across the loaded NSE/BSE cash-equity universe. Not intraday live signals.")
-st.caption("Scanner build: BSE fallback v3 | 12-worker throughput tuning")
+st.caption("Scanner build: v4 | Yahoo OHLCV compatibility + isolated retry queue")
 
 @st.cache_data(ttl=3600,show_spinner=False)
 def get_universe():
@@ -154,7 +154,7 @@ progress=load_progress()
 if progress and progress.get("scan_date") != today_ist:
     clear_progress()
     progress = None
-if progress and progress.get("records"): st.info(f"Saved progress: {len(progress['records'])} records. Resume, retry failed stocks, or start fresh.")
+if progress and progress.get("records"): st.info(f"Saved progress: {len(progress['records'])} records. Resume unscanned stocks or retry failed stocks separately.")
 c1,c2,c3,c4=st.columns(4)
 with c1: resume=st.button("Scan Next 1000",type="primary",use_container_width=True)
 with c2: scan_all=st.button("Scan All Remaining",use_container_width=True)
@@ -194,7 +194,7 @@ if progress:
     c.metric("Failed",failed)
     d.metric("Remaining",remaining)
     st.progress(min(1.0,len(records)/max(total,1)))
-    st.caption(f"Last saved: {progress.get('updated','unknown')} | Batch size: 1000")
+    st.caption(f"Last saved: {progress.get('updated','unknown')} | Batch size: 1000 | Failed records are separate from unscanned stocks")
 candidates=st.session_state.get("scan_candidates")
 if candidates is None and progress:
     candidates=pd.DataFrame([x.get("result") for x in progress.get("records",{}).values() if x.get("status")=="analyzed" and x.get("candidate") and x.get("result")])
