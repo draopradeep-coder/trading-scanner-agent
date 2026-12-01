@@ -303,7 +303,7 @@ if candidates is not None and not candidates.empty:
         with st.expander(f"Setup breakdown: {choice}",expanded=True):
             st.markdown(f"**Score:** {int(row['score'])}/100 | **Tier:** {row['tier']}")
             checks=[
-                ("Price above SMA20",bool(row.get("trend_up",False)), "Price above its 20-day average supports short-term trend."),
+                ("Price above SMA20",bool(row.get("price",0)>row.get("sma20",0)), "Price above its 20-day average supports short-term trend."),
                 ("SMA20 above SMA50",bool(row.get("sma20",0)>row.get("sma50",0)), "Trend alignment is a medium-term momentum confirmation."),
                 ("20-day breakout",bool(row.get("breakout20",False)), "Price is above the previous 20-session high."),
                 ("Relative volume >= 1.5",float(row.get("volume_ratio",0))>=1.5, f"Current daily volume is {float(row.get('volume_ratio',0)):.2f}x the 20-day average."),
