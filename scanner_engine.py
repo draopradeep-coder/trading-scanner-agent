@@ -258,12 +258,19 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
 
     state["records"] = records
     state["updated"] = pd.Timestamp.now().isoformat()
-    tmp = STATE_FILE + ".tmp"
+    # Unique temp path prevents concurrent Streamlit sessions from colliding while saving.
+    tmp = f"{STATE_FILE}.{os.getpid()}.{time.time_ns()}.tmp"
 
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False)
-
-    os.replace(tmp, STATE_FILE)
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(state, f, ensure_ascii=False)
+        os.replace(tmp, STATE_FILE)
+    finally:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except OSError:
+            pass
 
     results = [
         v["result"] for v in records.values()
