@@ -78,3 +78,21 @@ def test_retry_failed_queue_drains_over_multiple_batches():
             _, retry2, _ = se.scan_batch(universe, batch_size=1000, retry_failed=True, workers=1)
             assert retry2["analyzed"] == 1005
         assert len(retry_calls) == 1005
+
+
+def test_failed_rows_are_not_mixed_into_normal_unscanned_batch():
+    universe = pd.DataFrame([{"exchange": "NSE", "symbol": f"T{i}"} for i in range(4)])
+    scanned = []
+    with tempfile.TemporaryDirectory() as tmp:
+        state_file = tmp + "/progress.json"
+        def first_batch(row):
+            scanned.append(row["symbol"])
+            return {"status": "failed", "reason": "provider error"}
+        with patch.object(se, "STATE_FILE", state_file), patch.object(se, "_scan_one_status", first_batch):
+            _, first, _ = se.scan_batch(universe, batch_size=2, workers=1)
+            assert first["processed"] == 2 and first["pending"] == 2
+            scanned.clear()
+            _, second, _ = se.scan_batch(universe, batch_size=2, workers=1)
+            assert set(scanned) == {"T2", "T3"}
+            assert second["processed"] == 4 and second["pending"] == 0
+            assert second["failed"] == 4
