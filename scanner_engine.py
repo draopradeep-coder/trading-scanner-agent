@@ -52,7 +52,7 @@ def _scan_one_status(row):
         try:
             df = yf.download(
                 ticker, period="6mo", interval="1d",
-                auto_adjust=True, progress=False, threads=False, timeout=25
+                auto_adjust=True, progress=False, threads=False, timeout=12
             )
             if df is not None and not df.empty and len(df) >= 55:
                 break
