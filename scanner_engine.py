@@ -58,18 +58,30 @@ def _scan_one_status(row):
         except Exception as e:
             last_error = str(e)[:180]
 
-        if attempt < 2:
-            time.sleep(0.75 * (2 ** attempt))
+        if attempt == 0:
+            time.sleep(0.75)
 
     if df is None or df.empty or len(df) < 55:
         return {"status": "failed", "reason": last_error or "Insufficient data"}
 
     try:
         if isinstance(df.columns, pd.MultiIndex):
-            df.columns = df.columns.get_level_values(0)
+            # yfinance versions may return either field-first or ticker-first columns.
+            field_names = {"Open", "High", "Low", "Close", "Volume"}
+            chosen_level = next(
+                (level for level in range(df.columns.nlevels)
+                 if field_names.intersection(set(df.columns.get_level_values(level)))),
+                0
+            )
+            df.columns = df.columns.get_level_values(chosen_level)
+
+        required = ("Close", "High", "Low", "Volume")
+        missing = [field for field in required if field not in df.columns]
+        if missing:
+            return {"status": "failed", "reason": "Missing OHLCV fields: " + ", ".join(missing)}
 
         close, high, low, volume = [
-            df[c].squeeze() for c in ("Close", "High", "Low", "Volume")
+            pd.to_numeric(df[c].squeeze(), errors="coerce") for c in required
         ]
 
         price = float(close.iloc[-1])
