@@ -182,34 +182,37 @@ if fresh:
     st.session_state["auto_scan_all"]=False
     clear_progress()
     st.success("Progress cleared. Press Scan Next 1000 or Scan All Remaining.")
-should_scan=resume or retry or st.session_state.get("auto_scan_all",False)
+should_scan=resume or retry or st.session_state.get("auto_scan_all",False) or st.session_state.get("auto_retry_mode",False)
 if should_scan:
-    with st.spinner("Scanning up to 1000 stocks with 12 workers..."):
+    with st.spinner("Scanning batch of up to 1000 stocks (12 workers)..."):
         try:
-            candidates,summary,status=scan_batch(universe,batch_size=1000,retry_failed=retry,workers=12)
+            auto_mode=bool(st.session_state.get("auto_scan_all",False))
+            retry_mode=bool(retry or st.session_state.get("auto_retry_mode",False))
+            candidates,summary,status=scan_batch(universe,batch_size=1000,retry_failed=retry_mode,workers=12)
             st.session_state["scan_candidates"]=candidates
             st.session_state["scan_summary"]=summary
             st.session_state["scan_status"]=status
-            if st.session_state.get("auto_scan_all",False):
-                if summary.get("pending",0)>0:
+            if auto_mode and summary.get("pending",0)>0:
+                st.rerun()
+            if auto_mode:
+                if int(summary.get("failed",0))>0:
+                    st.session_state["auto_scan_all"]=False
+                    st.session_state["auto_retry_mode"]=True
+                    st.session_state["auto_retry_pass"]=int(st.session_state.get("auto_retry_pass",0))+1
                     st.rerun()
-                # Once unrecorded stocks are exhausted, perform at most two retry passes.
-                unresolved=int(summary.get("failed",0))
-                retry_pass=int(st.session_state.get("auto_retry_pass",0))
-                if unresolved>0 and retry_pass<2:
-                    st.session_state["auto_retry_pass"]=retry_pass+1
-                    st.info(f"Retrying {unresolved} failed stocks (retry pass {retry_pass+1}/2).")
-                    candidates,summary,status=scan_batch(universe,batch_size=1000,retry_failed=True,workers=12)
-                    st.session_state["scan_candidates"]=candidates
-                    st.session_state["scan_summary"]=summary
-                    st.session_state["scan_status"]=status
-                    if summary.get("failed",0)>0 and st.session_state["auto_retry_pass"]<2:
-                        st.rerun()
                 st.session_state["auto_scan_all"]=False
+                st.session_state["auto_retry_mode"]=False
                 st.session_state["auto_retry_pass"]=0
-                st.success("Scan pass finished. Coverage below distinguishes analyzed stocks from failures; failed symbols may remain.")
+                st.success("Scan-all run completed. Failed data retrievals remain separately marked.")
+            elif st.session_state.get("auto_retry_mode",False):
+                if int(summary.get("failed",0))>0 and int(st.session_state.get("auto_retry_pass",0))<2:
+                    st.session_state["auto_retry_pass"]=int(st.session_state.get("auto_retry_pass",0))+1
+                    st.rerun()
+                st.session_state["auto_retry_mode"]=False
+                st.session_state["auto_retry_pass"]=0
         except Exception as e:
             st.session_state["auto_scan_all"]=False
+            st.session_state["auto_retry_mode"]=False
             st.error(f"Scan failed: {e}")
 progress=load_progress()
 if progress:
