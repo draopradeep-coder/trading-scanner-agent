@@ -251,10 +251,13 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
     pending = pending[:max(1, int(batch_size))]
 
     # Bounded concurrency avoids slow sequential batches and limits provider load.
+    completed_since_checkpoint = 0
+
     def checkpoint():
         state["records"] = records
         state["updated"] = pd.Timestamp.now().isoformat()
-        # Atomic checkpoint; keep each completed symbol safe if the batch is interrupted.
+        # Atomic save. Batch every 25 completed symbols to avoid rewriting a large
+        # JSON file thousands of times; always force a final checkpoint.
         tmp = f"{STATE_FILE}.{os.getpid()}.{time.time_ns()}.tmp"
         try:
             with open(tmp, "w", encoding="utf-8") as f:
@@ -285,7 +288,10 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
                 "candidate": bool(outcome.get("candidate", False)),
                 "result": outcome.get("result")
             }
-            checkpoint()
+            completed_since_checkpoint += 1
+            if completed_since_checkpoint >= 25:
+                checkpoint()
+                completed_since_checkpoint = 0
 
     checkpoint()
 
