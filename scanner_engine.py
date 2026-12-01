@@ -213,6 +213,7 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
     state["universe_fingerprint"] = fingerprint
     state["scan_date"] = scan_date
     pending = []
+    failed_retry_queue = []
 
     for i, row in enumerate(rows):
         key = f'{str(row.get("exchange", "")).upper()}:{str(row.get("symbol", "")).strip()}'
@@ -220,10 +221,18 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
 
         if existing and existing.get("status") == "analyzed":
             continue
-        if existing and existing.get("status") == "failed" and not retry_failed:
+        if existing and existing.get("status") == "failed":
+            if not retry_failed:
+                continue
+            failed_retry_queue.append((int(existing.get("retry_count", 0)), i, key, row))
             continue
 
         pending.append((i, key, row))
+
+    # Retry least-attempted failures first to distribute retries across the queue.
+    if retry_failed:
+        failed_retry_queue.sort(key=lambda item: (item[0], item[1]))
+        pending.extend((i, key, row) for _, i, key, row in failed_retry_queue)
 
     pending = pending[:max(1, int(batch_size))]
 
@@ -236,9 +245,11 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
                 outcome = future.result()
             except Exception as exc:
                 outcome = {"status": "failed", "reason": str(exc)[:180]}
+            previous = records.get(key, {})
             records[key] = {
                 "symbol": str(row.get("symbol", "")),
                 "exchange": str(row.get("exchange", "")),
+                "retry_count": int(previous.get("retry_count", 0)) + (1 if previous.get("status") == "failed" else 0),
                 "status": outcome["status"],
                 "reason": outcome.get("reason", ""),
                 "candidate": bool(outcome.get("candidate", False)),
