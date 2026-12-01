@@ -1,6 +1,7 @@
 import streamlit as st
 from trade_plan_helpers import load_trade_plan_candidates
 from trade_management import update_trade_status
+from trade_monitor_store import save_trade_rows
 st.set_page_config(page_title="TraderPrp | Swing Trade Plan",page_icon="📈",layout="wide")
 st.title("📈 Swing Trade Plan")
 progress,df,error=load_trade_plan_candidates(200,40)
@@ -19,6 +20,6 @@ if st.button("Add to Trade Monitor (paper only)",type="primary"):
  trades=st.session_state.setdefault("monitor_trades",[])
  if not any(t.get("symbol")==pick and t.get("entry")==float(row.entry) for t in trades):
   snap=update_trade_status(float(row.entry),float(row.stop_loss),[float(row.target1),float(row.target2),float(row.target3)],float(row.entry),remaining_qty=1)
-  trades.insert(0,{"symbol":pick,"exchange":row.exchange,"entry":float(row.entry),"stop_loss":float(row.stop_loss),"target1":float(row.target1),"target2":float(row.target2),"target3":float(row.target3),"ltp":float(row.entry),"quantity":1,"source":"Swing Trade Plan",**snap});st.success("Added for paper tracking.")
+  trades.insert(0,{"symbol":pick,"exchange":row.exchange,"entry":float(row.entry),"stop_loss":float(row.stop_loss),"target1":float(row.target1),"target2":float(row.target2),"target3":float(row.target3),"ltp":float(row.entry),"quantity":1,"source":"Swing Trade Plan",**snap});save_trade_rows(trades);st.success("Added for paper tracking and saved.")
  else:st.info("Already added in this session.")
 st.download_button("Download swing CSV",df.to_csv(index=False).encode("utf-8"),"TraderPrp_Swing_Trade_Plans.csv")
