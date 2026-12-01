@@ -289,7 +289,7 @@ def scan_universe_with_status(universe, limit=None, workers=6):
     rows = universe if limit is None else universe.head(int(limit))
     clear_progress()
     candidates, summary, status = scan_batch(
-        rows, batch_size=len(rows), retry_failed=True
+        rows, batch_size=len(rows), retry_failed=True, workers=workers
     )
     summary["status_rows"] = status
     return candidates, summary
