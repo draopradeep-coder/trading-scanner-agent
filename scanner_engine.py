@@ -251,6 +251,22 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
     pending = pending[:max(1, int(batch_size))]
 
     # Bounded concurrency avoids slow sequential batches and limits provider load.
+    def checkpoint():
+        state["records"] = records
+        state["updated"] = pd.Timestamp.now().isoformat()
+        # Atomic checkpoint; keep each completed symbol safe if the batch is interrupted.
+        tmp = f"{STATE_FILE}.{os.getpid()}.{time.time_ns()}.tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(state, f, ensure_ascii=False)
+            os.replace(tmp, STATE_FILE)
+        finally:
+            try:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+            except OSError:
+                pass
+
     with ThreadPoolExecutor(max_workers=max(1, min(int(workers), 12))) as pool:
         futures = {pool.submit(_scan_one_status, row): (i, key, row) for i, key, row in pending}
         for future in as_completed(futures):
@@ -269,22 +285,9 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=12):
                 "candidate": bool(outcome.get("candidate", False)),
                 "result": outcome.get("result")
             }
+            checkpoint()
 
-    state["records"] = records
-    state["updated"] = pd.Timestamp.now().isoformat()
-    # Unique temp path prevents concurrent Streamlit sessions from colliding while saving.
-    tmp = f"{STATE_FILE}.{os.getpid()}.{time.time_ns()}.tmp"
-
-    try:
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(state, f, ensure_ascii=False)
-        os.replace(tmp, STATE_FILE)
-    finally:
-        try:
-            if os.path.exists(tmp):
-                os.remove(tmp)
-        except OSError:
-            pass
+    checkpoint()
 
     results = [
         v["result"] for v in records.values()
