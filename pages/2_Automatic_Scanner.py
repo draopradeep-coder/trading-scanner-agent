@@ -162,6 +162,7 @@ with c3: retry=st.button("Retry Failed",use_container_width=True)
 with c4: fresh=st.button("Start Fresh",use_container_width=True)
 if scan_all:
     st.session_state["auto_scan_all"]=True
+    st.session_state["auto_retry_pass"]=0
 if fresh:
     st.session_state["auto_scan_all"]=False
     clear_progress()
@@ -177,8 +178,21 @@ if should_scan:
             if st.session_state.get("auto_scan_all",False):
                 if summary.get("pending",0)>0:
                     st.rerun()
+                # Once unrecorded stocks are exhausted, perform at most two retry passes.
+                unresolved=int(summary.get("failed",0))
+                retry_pass=int(st.session_state.get("auto_retry_pass",0))
+                if unresolved>0 and retry_pass<2:
+                    st.session_state["auto_retry_pass"]=retry_pass+1
+                    st.info(f"Retrying {unresolved} failed stocks (retry pass {retry_pass+1}/2).")
+                    candidates,summary,status=scan_batch(universe,batch_size=1000,retry_failed=True,workers=12)
+                    st.session_state["scan_candidates"]=candidates
+                    st.session_state["scan_summary"]=summary
+                    st.session_state["scan_status"]=status
+                    if summary.get("failed",0)>0 and st.session_state["auto_retry_pass"]<2:
+                        st.rerun()
                 st.session_state["auto_scan_all"]=False
-                st.success("Full-universe scan completed. Review analyzed, failed and candidate counts below.")
+                st.session_state["auto_retry_pass"]=0
+                st.success("Scan pass finished. Coverage below distinguishes analyzed stocks from failures; failed symbols may remain.")
         except Exception as e:
             st.session_state["auto_scan_all"]=False
             st.error(f"Scan failed: {e}")
@@ -189,11 +203,17 @@ if progress:
     failed=sum(x.get("status")=="failed" for x in records.values())
     remaining=max(0,total-len(records))
     a,b,c,d=st.columns(4)
-    a.metric("Recorded",len(records),f"of {total}")
-    b.metric("Analyzed",analyzed)
-    c.metric("Failed",failed)
-    d.metric("Remaining",remaining)
-    st.progress(min(1.0,len(records)/max(total,1)))
+    a.metric("Universe",total)
+    b.metric("Successfully analyzed",analyzed, f"{analyzed/max(total,1)*100:.1f}% coverage")
+    c.metric("Failed / retryable",failed)
+    d.metric("Not yet scanned",remaining)
+    st.progress(min(1.0,analyzed/max(total,1)))
+    if remaining==0 and failed==0:
+        st.success("All stocks in this loaded universe were successfully analyzed.")
+    elif remaining==0:
+        st.warning(f"Recorded all universe symbols, but {failed} failed data retrieval/analysis and are NOT counted as successfully covered.")
+    else:
+        st.info(f"Successfully analyzed {analyzed} of {total} loaded stocks. {remaining} are unscanned and {failed} failed.")
     st.caption(f"Last saved: {progress.get('updated','unknown')} | Batch size: 1000 | Failed records are separate from unscanned stocks")
 candidates=st.session_state.get("scan_candidates")
 if candidates is None and progress:
