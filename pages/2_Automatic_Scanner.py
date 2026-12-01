@@ -10,7 +10,13 @@ from paper_signal_journal import record_signal, load_journal
 st.set_page_config(page_title="TraderPrp | Automatic Scanner",layout="wide")
 st.title("Automatic Stock Scanner")
 st.caption("Daily-bar momentum and swing candidates across the loaded NSE/BSE cash-equity universe. Not intraday live signals.")
-st.caption("Scanner build: v4 | Yahoo OHLCV compatibility + isolated retry queue")
+st.caption("Scanner build: v5 | normalized symbol keys + isolated retry queue")
+
+def canonical_stock_key(row):
+    exchange = str(row.get("exchange", "")).strip().upper()
+    symbol = str(row.get("symbol", "")).strip().upper()
+    symbol = symbol.removesuffix(".NS").removesuffix(".BO")
+    return f"{exchange}:{symbol}"
 
 @st.cache_data(ttl=3600,show_spinner=False)
 def get_universe():
@@ -69,7 +75,11 @@ if uploaded_universe is not None:
             name=str(item.get("name",item.get("NAME",item.get("company","")))).strip()
             if symbol and exchange in ("NSE","BSE"):
                 rows.append({"symbol":symbol,"name":name,"isin":str(item.get("isin","")),"exchange":exchange,"series":str(item.get("series","EQ"))})
-        manual_universe=pd.DataFrame(rows).drop_duplicates(["exchange","symbol"]).reset_index(drop=True)
+        manual_universe=pd.DataFrame(rows)
+        if not manual_universe.empty:
+            manual_universe["symbol"]=manual_universe["symbol"].astype(str).str.strip().str.upper().str.removesuffix(".NS").str.removesuffix(".BO")
+            manual_universe["exchange"]=manual_universe["exchange"].astype(str).str.strip().str.upper()
+            manual_universe=manual_universe.drop_duplicates(["exchange","symbol"]).reset_index(drop=True)
         if manual_universe.empty: raise ValueError("No valid NSE/BSE rows. Each row needs symbol and exchange.")
         st.success(f"JSON validated: {len(manual_universe):,} unique stocks.")
     except Exception as exc:
@@ -125,7 +135,7 @@ with st.expander("Full scanner backup / restore", expanded=False):
             if not isinstance(restored_records, dict):
                 raise ValueError("Backup does not contain a valid records object.")
             universe_keys = [
-                f'{str(row.get("exchange", "")).upper()}:{str(row.get("symbol", "")).strip()}'
+                canonical_stock_key(row)
                 for row in universe.to_dict("records")
             ]
             expected_fingerprint = hashlib.sha256("\n".join(universe_keys).encode()).hexdigest()
