@@ -3,6 +3,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+# When invoked as ``python scripts/background_scan.py``, Python places the
+# scripts directory (not the repository root) first on sys.path. Add the
+# repository root so top-level application modules resolve consistently.
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from universe import load_full_universe
 from scanner_engine import scan_batch, load_progress
 
