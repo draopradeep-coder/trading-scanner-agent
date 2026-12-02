@@ -88,9 +88,21 @@ def _scan_one_status(row):
         if missing:
             return {"status": "failed", "reason": "Missing OHLCV fields: " + ", ".join(missing)}
 
-        close, high, low, volume = [
-            pd.to_numeric(df[c].squeeze(), errors="coerce") for c in required
+        # Yahoo can include a partial/latest daily candle or sparse rows. Clean
+        # OHLCV together before calculating indicators so NaNs/infinities in
+        # an otherwise long history do not invalidate the entire symbol.
+        clean = df.loc[:, list(required)].copy()
+        for field in required:
+            clean[field] = pd.to_numeric(clean[field], errors="coerce")
+        clean = clean.replace([np.inf, -np.inf], np.nan).dropna(subset=list(required))
+        clean = clean[
+            (clean["Close"] > 0) & (clean["High"] > 0)
+            & (clean["Low"] > 0) & (clean["Volume"] >= 0)
         ]
+        if len(clean) < 55:
+            return {"status": "failed", "reason": "Insufficient valid OHLCV history"}
+
+        close, high, low, volume = [clean[c].astype(float) for c in required]
 
         price = float(close.iloc[-1])
         sma20 = float(close.rolling(20).mean().iloc[-1])
