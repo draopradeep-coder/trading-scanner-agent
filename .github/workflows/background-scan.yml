@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - '.github/workflows/background-scan.yml'
+      - 'scripts/background_scan.py'
+      - 'scanner_engine.py'
+      - 'universe.py'
   workflow_dispatch:
   schedule:
     # 06:15 India time, Monday-Friday
