@@ -17,7 +17,8 @@ permissions:
 
 concurrency:
   group: traderprp-background-scan
-  cancel-in-progress: false
+  # A newer scanner run must replace a stalled older run so corrected code can resume the saved checkpoint.
+  cancel-in-progress: true
 
 jobs:
   full-scan:
