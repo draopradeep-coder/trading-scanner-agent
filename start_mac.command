@@ -40,7 +40,11 @@ if [[ -n "$SCAN_PID" ]] && kill -0 "$SCAN_PID" 2>/dev/null \
   echo "Local scanner is already running (PID $SCAN_PID)."
 else
   rm -f local_scan.pid
-  nohup .venv/bin/python scan_all_mac.py > local_scan.log 2>&1 &
+  if command -v caffeinate >/dev/null 2>&1; then
+    nohup caffeinate -dimsu .venv/bin/python scan_all_mac.py > local_scan.log 2>&1 &
+  else
+    nohup .venv/bin/python scan_all_mac.py > local_scan.log 2>&1 &
+  fi
   echo $! > local_scan.pid
   echo "Started full NSE/BSE scan in background (PID $(cat local_scan.pid))."
   echo "Scanner log: local_scan.log"
