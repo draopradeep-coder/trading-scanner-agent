@@ -17,8 +17,8 @@ fi
 
 "$PYTHON_BIN" - <<'PY'
 import sys
-if sys.version_info < (3, 11):
-    raise SystemExit("Python 3.11 or newer is required. Install Python 3.13.")
+if sys.version_info < (3, 11) or sys.version_info >= (3, 14):
+    raise SystemExit("Use Python 3.11, 3.12, or 3.13. Python 3.13 is recommended.")
 print("Using Python", sys.version.split()[0])
 PY
 
