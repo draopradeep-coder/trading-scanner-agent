@@ -58,8 +58,8 @@ def main():
     parser = argparse.ArgumentParser(
         description="Resume and complete the local NSE/BSE cash-equity scan."
     )
-    parser.add_argument("--batch-size", type=int, default=200)
-    parser.add_argument("--workers", type=int, default=6)
+    parser.add_argument("--batch-size", type=int, default=1000)
+    parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--retry-rounds", type=int, default=2)
     parser.add_argument("--retry-wait", type=int, default=30)
     args = parser.parse_args()
