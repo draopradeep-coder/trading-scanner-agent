@@ -1,4 +1,4 @@
-""""Run the complete NSE/BSE daily scanner locally without Streamlit reruns.
+"""Run the complete NSE/BSE daily scanner locally without Streamlit reruns.
 
 Run from the repository root:
     .venv/bin/python scan_all_mac.py
