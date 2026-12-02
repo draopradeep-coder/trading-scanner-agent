@@ -264,9 +264,8 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2):
     def checkpoint():
         state["records"] = records
         state["updated"] = pd.Timestamp.now().isoformat()
-        # Atomic save after each completed symbol. Small automatic batches are
-        # deliberately used on Streamlit Cloud, so checkpoint each result to
-        # minimize work lost if a request times out or the app reruns.
+        # Atomic save after each completed symbol so larger batches still
+        # preserve progress if a request times out or the app reruns.
         tmp = f"{STATE_FILE}.{os.getpid()}.{time.time_ns()}.tmp"
         try:
             with open(tmp, "w", encoding="utf-8") as f:
@@ -279,7 +278,7 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2):
             except OSError:
                 pass
 
-    with ThreadPoolExecutor(max_workers=max(1, min(int(workers), 2))) as pool:
+    with ThreadPoolExecutor(max_workers=max(1, min(int(workers), 4))) as pool:
         futures = {pool.submit(_scan_one_status, row): (i, key, row) for i, key, row in pending}
         for future in as_completed(futures):
             i, key, row = futures[future]
