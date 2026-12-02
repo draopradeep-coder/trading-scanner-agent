@@ -330,7 +330,10 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2):
                 "result": outcome.get("result")
             }
             completed_since_checkpoint += 1
-            if completed_since_checkpoint >= 1:
+            # Batch atomic writes to avoid rewriting the entire growing checkpoint
+            # thousands of times during a full-universe run. At most 24 completed
+            # outcomes may need to be retried after an unexpected process stop.
+            if completed_since_checkpoint >= 25:
                 checkpoint()
                 completed_since_checkpoint = 0
 
