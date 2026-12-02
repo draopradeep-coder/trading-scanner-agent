@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
 from universe import load_full_universe
 from scanner_engine import scan_batch, load_progress
 
-BATCH_SIZE = 200
+BATCH_SIZE = 1000
 WORKERS = 4
 STATE_PATH = Path("scanner_progress.json")
 
