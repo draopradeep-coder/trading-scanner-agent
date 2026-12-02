@@ -202,10 +202,12 @@ if st.session_state.get("scanner_display_date") != today_ist:
     st.session_state["scanner_display_date"] = today_ist
 
 progress=load_progress()
-if progress and progress.get("scan_date") != today_ist:
-    clear_progress()
-    progress = None
-if progress and progress.get("records"): st.info(f"Saved progress: {len(progress['records'])} records. Resume unscanned stocks or retry failed stocks separately.")
+if progress and progress.get("records"):
+    st.info(
+        f"Saved scan checkpoint: {len(progress['records']):,} records "
+        f"(started {progress.get('scan_date', 'date unknown')}). "
+        "Progress is preserved across midnight; older stock quotes may need a fresh daily scan."
+    )
 c1,c2,c3,c4=st.columns(4)
 with c1: resume=st.button("Scan Next 1000",type="primary",use_container_width=True)
 with c2: scan_all=st.button("Generate Tomorrow Recommendations (Scan All)",use_container_width=True)
