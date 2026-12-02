@@ -246,13 +246,26 @@ if should_scan:
                     st.session_state["auto_scan_all"] = True
                     st.rerun()
             else:
-                # Scan All processes the universe once; retries are separate.
+                # After the first complete pass, automatically retry failed rows once.
+                # This catches transient Yahoo Finance throttling/empty responses
+                # without requiring the user to press a separate Retry button.
                 st.session_state["auto_scan_all"] = False
-                st.session_state["auto_retry_mode"] = False
-                if summary.get("failed", 0) > 0:
-                    st.warning(f"Scan All reached the end of the universe. {summary.get('failed', 0)} stocks failed data retrieval; retry them separately.")
+                saved = load_progress() or {}
+                failed_untried = sum(
+                    1 for rec in saved.get("records", {}).values()
+                    if rec.get("status") == "failed"
+                    and int(rec.get("retry_count", 0)) < 1
+                )
+                if failed_untried:
+                    st.session_state["auto_retry_mode"] = True
+                    st.info(f"Initial scan complete. Automatically retrying {failed_untried} failed stocks...")
+                    st.rerun()
                 else:
-                    st.success("Scan All finished: every stock was successfully analyzed.")
+                    st.session_state["auto_retry_mode"] = False
+                    if summary.get("failed", 0) > 0:
+                        st.warning(f"Scan finished. {summary.get('failed', 0)} stocks remain failed after retry.")
+                    else:
+                        st.success("Scan All finished: every stock was successfully analyzed.")
         elif retry_mode:
             saved = load_progress() or {}
             recs = saved.get("records", {}).values()
