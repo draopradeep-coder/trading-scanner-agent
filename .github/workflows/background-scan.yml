@@ -1,16 +1,7 @@
 name: TraderPrp Background Full Scan
 
 on:
-  push:
-    paths:
-      - '.github/workflows/background-scan.yml'
-      - 'scripts/background_scan.py'
-      - 'scanner_engine.py'
-      - 'universe.py'
   workflow_dispatch:
-  schedule:
-    # 06:15 India time, Monday-Friday
-    - cron: "45 0 * * 1-5"
 
 permissions:
   contents: write
