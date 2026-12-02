@@ -1,6 +1,9 @@
 name: TraderPrp Background Full Scan
 
 on:
+  push:
+    paths:
+      - '.github/workflows/background-scan.yml'
   workflow_dispatch:
   schedule:
     # 06:15 India time, Monday-Friday
