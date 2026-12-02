@@ -34,7 +34,7 @@ open a second Terminal window, enter the project folder, and run:
 Optional controls:
 
 ```bash
-.venv/bin/python scan_all_mac.py --batch-size 200 --workers 6 --retry-rounds 2
+bash scan_all_mac.command --batch-size 200 --workers 6 --retry-rounds 2
 ```
 
 The scanner saves each completed stock to `scanner_progress.json`. If interrupted,
