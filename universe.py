@@ -146,7 +146,6 @@ def _fetch_bse_fyers_master():
         if not isinstance(item, dict):
             continue
         exch = str(item.get("exchangeName", item.get("exchange", ""))).upper()
-        segment = str(item.get("segment", "")).upper()
         series = str(item.get("exSeries", "")).upper()
         sym = str(item.get("exSymbol", item.get("exSymName", ""))).strip()
         name = str(item.get("symDetails", item.get("symbolDesc", ""))).strip()
@@ -189,22 +188,39 @@ def fetch_bse_universe():
         raise RuntimeError("All BSE sources failed: " + " | ".join(failures)) from exc
 
 def load_full_universe():
-    """Load both exchanges; raises if both sources fail, tolerates one source failure."""
+    """Load both NSE and BSE; never report a partial exchange list as complete."""
+    loaders = (fetch_nse_universe, fetch_bse_universe)
     results, errors = [], []
-    for loader in (fetch_nse_universe, fetch_bse_universe):
+    for loader in loaders:
         try:
             loaded = loader()
+            if loaded is None or loaded.empty:
+                raise ValueError("exchange loader returned zero securities")
             results.append(loaded)
             source_warning = loaded.attrs.get("source_warning")
             if source_warning:
                 errors.append(source_warning)
         except Exception as exc:
             errors.append(f"{loader.__name__}: {exc}")
-    if not results:
-        raise RuntimeError("Unable to load exchange universe. " + " | ".join(errors))
+
+    if len(results) != len(loaders):
+        raise RuntimeError(
+            "Incomplete NSE+BSE universe; refusing to scan a partial list. "
+            + " | ".join(errors)
+        )
+
     universe = pd.concat(results, ignore_index=True)
     universe["isin"] = universe["isin"].replace({"nan": "", "None": ""}).fillna("").str.strip()
     universe["symbol"] = universe["symbol"].astype(str).str.strip()
     universe["name"] = universe["name"].astype(str).str.strip()
     universe = universe.drop_duplicates(["exchange", "symbol"]).reset_index(drop=True)
+
+    loaded_exchanges = set(universe["exchange"].astype(str).str.upper().unique())
+    missing_exchanges = {"NSE", "BSE"} - loaded_exchanges
+    if missing_exchanges:
+        raise RuntimeError(
+            "Incomplete exchange universe; missing "
+            + ", ".join(sorted(missing_exchanges))
+            + ". Refusing to scan a partial list."
+        )
     return universe, errors
