@@ -1,11 +1,13 @@
-"""Run the complete NSE/BSE daily scanner locally without Streamlit reruns.
+""""Run the complete NSE/BSE daily scanner locally without Streamlit reruns.
 
 Run from the repository root:
     .venv/bin/python scan_all_mac.py
 """
 import argparse
+import csv
 import sys
 import time
+from collections import Counter
 
 from universe import load_full_universe
 from scanner_engine import scan_batch, load_progress
@@ -22,6 +24,34 @@ def report(summary, label):
         f"failed {failed:,} | unscanned {pending:,}",
         flush=True,
     )
+
+
+def write_failure_audit(records):
+    failures = [
+        {
+            "exchange": str(item.get("exchange", "")),
+            "symbol": str(item.get("symbol", "")),
+            "reason": str(item.get("reason", "") or "No failure reason recorded"),
+            "retry_count": int(item.get("retry_count", 0)),
+        }
+        for item in records.values()
+        if item.get("status") == "failed"
+    ]
+    failures.sort(key=lambda item: (item["exchange"], item["symbol"]))
+    with open("scanner_failures.csv", "w", newline="", encoding="utf-8-sig") as output:
+        writer = csv.DictWriter(
+            output, fieldnames=["exchange", "symbol", "reason", "retry_count"]
+        )
+        writer.writeheader()
+        writer.writerows(failures)
+
+    print(f"Failure audit saved: scanner_failures.csv ({len(failures):,} rows)", flush=True)
+    if failures:
+        reason_counts = Counter(item["reason"] for item in failures)
+        print("Most common remaining failure causes:", flush=True)
+        for reason, count in reason_counts.most_common(15):
+            print(f"  {count:>5,}  {reason}", flush=True)
+    return len(failures)
 
 
 def main():
@@ -41,7 +71,19 @@ def main():
     universe, warnings = load_full_universe()
     if universe is None or universe.empty:
         raise RuntimeError("The exchange universe loaded zero stocks.")
-    print(f"Loaded {len(universe):,} unique exchange rows.", flush=True)
+    exchanges = set(universe["exchange"].astype(str).str.upper())
+    if exchanges != {"NSE", "BSE"}:
+        raise RuntimeError(
+            "Refusing to scan an incomplete exchange universe: "
+            + ", ".join(sorted(exchanges))
+        )
+    unique_total = len(universe.drop_duplicates(["exchange", "symbol"]))
+    print(
+        f"Loaded {unique_total:,} unique stocks "
+        f"(NSE: {(universe['exchange'].astype(str).str.upper() == 'NSE').sum():,}; "
+        f"BSE: {(universe['exchange'].astype(str).str.upper() == 'BSE').sum():,}).",
+        flush=True,
+    )
     for warning in warnings:
         print("Universe note:", warning, flush=True)
 
@@ -88,21 +130,25 @@ def main():
     final_state = load_progress() or {}
     final_records = final_state.get("records", {})
     analyzed = sum(item.get("status") == "analyzed" for item in final_records.values())
-    failed = sum(item.get("status") == "failed" for item in final_records.values())
-    pending = max(0, len(universe.drop_duplicates(["exchange", "symbol"])) - len(final_records))
+    failed = write_failure_audit(final_records)
+    pending = max(0, unique_total - len(final_records))
+    unclassified = max(0, len(final_records) - analyzed - failed)
+
     print("\nFINAL LOCAL SCAN CHECKPOINT", flush=True)
-    print(f"Universe rows: {len(universe):,}", flush=True)
+    print(f"Universe rows: {unique_total:,}", flush=True)
     print(f"Successfully analyzed: {analyzed:,}", flush=True)
     print(f"Failed / retryable: {failed:,}", flush=True)
     print(f"Not yet scanned: {pending:,}", flush=True)
-    print(f"Saved file: scanner_progress.json", flush=True)
-    if pending:
-        print("Run this same command again later to resume the unscanned rows.", flush=True)
+    print(f"Unclassified checkpoint records: {unclassified:,}", flush=True)
+    print("Saved files: scanner_progress.json, scanner_failures.csv", flush=True)
+
+    if pending or unclassified:
+        print("Scan is incomplete. Resume with the same command; checkpoint is preserved.", flush=True)
         return 2
     if failed:
-        print("Some stocks remain failed; successful results are retained in the checkpoint.", flush=True)
+        print("Some stocks remain failed; inspect scanner_failures.csv. Successful results are retained.", flush=True)
         return 1
-    print("All loaded universe rows were successfully analyzed.", flush=True)
+    print("All loaded NSE+BSE universe rows were successfully analyzed.", flush=True)
     return 0
 
 
