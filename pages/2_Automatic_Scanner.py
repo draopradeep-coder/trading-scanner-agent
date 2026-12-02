@@ -105,7 +105,43 @@ if source_errors:
         for error in other_errors: st.caption(error)
 total=len(universe)
 st.metric("Universe loaded",total)
-st.caption("Universe size is not completed scan coverage. Progress is stored locally while this app instance remains available.")
+st.caption("Universe size is not completed scan coverage. Background scan checkpoints are stored on GitHub's scanner-state branch.")
+
+@st.cache_data(ttl=30, show_spinner=False)
+def load_background_progress():
+    import requests
+    url = "https://raw.githubusercontent.com/draopradeep-coder/trading-scanner-agent/scanner-state/scanner_progress.json"
+    response = requests.get(url, timeout=12)
+    if response.status_code == 404:
+        return None
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, dict) or not isinstance(payload.get("records"), dict):
+        raise ValueError("Background scanner checkpoint has an invalid format.")
+    return payload
+
+try:
+    background_progress = load_background_progress()
+except Exception as exc:
+    background_progress = None
+    st.warning(f"Background scanner progress is temporarily unavailable: {exc}")
+
+if background_progress:
+    bg_records = background_progress.get("records", {})
+    bg_analyzed = sum(item.get("status") == "analyzed" for item in bg_records.values())
+    bg_failed = sum(item.get("status") == "failed" for item in bg_records.values())
+    bg_pending = max(0, total - len(bg_records))
+    st.subheader("Background Scan (independent worker)")
+    bg1, bg2, bg3, bg4 = st.columns(4)
+    bg1.metric("Universe", total)
+    bg2.metric("Analyzed", bg_analyzed, f"{bg_analyzed / max(total, 1) * 100:.1f}% coverage")
+    bg3.metric("Failed", bg_failed)
+    bg4.metric("Not yet scanned", bg_pending)
+    st.progress(min(1.0, bg_analyzed / max(total, 1)))
+    st.caption(f"Background checkpoint: {background_progress.get('updated', 'unknown')} | Scan date: {background_progress.get('scan_date', 'unknown')}")
+elif background_progress is None:
+    st.info("Background worker has not published its first checkpoint yet. The separate worker runs through GitHub Actions.")
+
 
 # Full technical-results backup and guarded restore; separate from status-only CSV.
 with st.expander("Full scanner backup / restore", expanded=False):
