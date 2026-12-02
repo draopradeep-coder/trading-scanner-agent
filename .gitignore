@@ -1,0 +1,18 @@
+# Python / macOS
+.venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+.pytest_cache/
+
+# Local credentials
+.streamlit/secrets.toml
+
+# Local scanner state and temporary atomic checkpoints
+scanner_progress.json
+scanner_progress.*.tmp
+scanner_progress.restore.tmp
+paper_signal_journal.json
+
+# Local logs
+*.log
