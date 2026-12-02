@@ -190,12 +190,13 @@ if should_scan:
     auto_mode = bool(st.session_state.get("auto_scan_all", False))
     retry_mode = bool(retry or st.session_state.get("auto_retry_mode", False))
     try:
-        # Smaller auto batches reduce Streamlit request timeouts; each batch is checkpointed.
-        batch_size = 8 if auto_mode or retry_mode else 1000
+        # Use meaningful resumable batches; each completed symbol is checkpointed.
+        # 32 stocks balances throughput against Streamlit request duration.
+        batch_size = 32 if auto_mode or retry_mode else 1000
         before = load_progress() or {}
         before_count = len(before.get("records", {}))
         with st.spinner(f"Scanning batch of up to {batch_size} stocks and saving checkpoint..."):
-            candidates, summary, status = scan_batch(universe, batch_size=batch_size, retry_failed=retry_mode, workers=2)
+            candidates, summary, status = scan_batch(universe, batch_size=batch_size, retry_failed=retry_mode, workers=4)
         st.session_state["scan_candidates"] = candidates
         st.session_state["scan_summary"] = summary
         st.session_state["scan_status"] = status
