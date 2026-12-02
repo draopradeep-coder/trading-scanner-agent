@@ -16,3 +16,7 @@ paper_signal_journal.json
 
 # Local logs
 *.log
+
+# Local background scanner
+local_scan.log
+local_scan.pid
