@@ -249,19 +249,24 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2):
     state = load_progress() or {}
     scan_date = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
 
-    # Force a fresh technical snapshot each Indian trading-calendar day.
-    if state.get("scan_date") != scan_date or state.get("universe_fingerprint") != fingerprint:
+    # A full NSE/BSE scan can run across multiple calendar days. Keep its
+    # checkpoint until the universe changes; never discard thousands of
+    # completed records merely because midnight passed. The scan_date is the
+    # start date of this checkpoint, not a freshness guarantee for each quote.
+    if state.get("universe_fingerprint") != fingerprint:
         state = {
             "records": {},
             "universe_total": len(rows),
             "universe_fingerprint": fingerprint,
-            "scan_date": scan_date
+            "scan_date": scan_date,
+            "scan_started_at": datetime.now(ZoneInfo("Asia/Kolkata")).isoformat()
         }
 
     records = state.get("records", {})
     state["universe_total"] = len(rows)
     state["universe_fingerprint"] = fingerprint
-    state["scan_date"] = scan_date
+    state.setdefault("scan_date", scan_date)
+    state.setdefault("scan_started_at", datetime.now(ZoneInfo("Asia/Kolkata")).isoformat())
     pending = []
     failed_retry_queue = []
 
