@@ -29,7 +29,25 @@ fi
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -r requirements.txt
 
+# Start one resumable full-universe scan in the background. Avoid launching
+# a duplicate worker if this launcher is run again while the scan is active.
+SCAN_PID=""
+if [[ -f local_scan.pid ]]; then
+  SCAN_PID="$(cat local_scan.pid 2>/dev/null || true)"
+fi
+if [[ -n "$SCAN_PID" ]] && kill -0 "$SCAN_PID" 2>/dev/null \
+  && ps -p "$SCAN_PID" -o command= | grep -q "scan_all_mac.py"; then
+  echo "Local scanner is already running (PID $SCAN_PID)."
+else
+  rm -f local_scan.pid
+  nohup .venv/bin/python scan_all_mac.py > local_scan.log 2>&1 &
+  echo $! > local_scan.pid
+  echo "Started full NSE/BSE scan in background (PID $(cat local_scan.pid))."
+  echo "Scanner log: local_scan.log"
+fi
+
 echo
 echo "Starting TraderPrp locally. Keep this Terminal window open."
 echo "Open http://localhost:8501 in your browser."
+echo "The full-universe scanner is running independently in the background."
 exec .venv/bin/streamlit run app.py --server.headless true
