@@ -27,7 +27,7 @@ def persist_checkpoint():
          "commit", "-m", "chore(scanner): save background scan checkpoint"],
         check=True,
     )
-    subprocess.run(["git", "push", "origin", "HEAD:main"], check=True)
+    subprocess.run(["git", "push", "origin", "HEAD:refs/heads/scanner-state"], check=True)
 
 
 def main():
