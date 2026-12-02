@@ -1,0 +1,36 @@
+name: TraderPrp Background Full Scan
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 06:15 India time, Monday-Friday
+    - cron: "45 0 * * 1-5"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: traderprp-background-scan
+  cancel-in-progress: false
+
+jobs:
+  full-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout scanner and saved progress
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install scanner dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run resumable NSE and BSE background scan
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: python scripts/background_scan.py
