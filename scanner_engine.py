@@ -118,11 +118,25 @@ def _scan_one_status(row):
             (low - close.shift()).abs()
         ], axis=1).max(axis=1)
 
-        atr = float(tr.rolling(14).mean().iloc[-1])
-        avgvol = float(volume.rolling(20).mean().iloc[-1])
+        atr = float(tr.rolling(14, min_periods=1).mean().iloc[-1])
+        avgvol = float(volume.rolling(20, min_periods=1).mean().iloc[-1])
 
-        if not all(np.isfinite(x) and x > 0 for x in [price, sma20, sma50, atr]):
-            return {"status": "failed", "reason": "Non-finite price or indicator values"}
+        # Some thinly traded Indian cash equities have repeated/flat OHLC
+        # candles, which can produce a zero or missing ATR despite valid
+        # close/SMA history. Keep the stock analyzable with a conservative
+        # 1% price-range floor rather than marking thousands of valid rows
+        # as failed. Invalid price or moving averages remain hard failures.
+        if not all(np.isfinite(x) and x > 0 for x in [price, sma20, sma50]):
+            return {
+                "status": "failed",
+                "reason": (
+                    f"Invalid core data: price={price}, "
+                    f"sma20={sma20}, sma50={sma50}"
+                )[:180],
+            }
+        atr_fallback = not np.isfinite(atr) or atr <= 0
+        if atr_fallback:
+            atr = max(price * 0.01, 0.05)
 
         volratio = float(volume.iloc[-1] / avgvol) if avgvol and np.isfinite(avgvol) else 0
         if not np.isfinite(volratio):
@@ -149,6 +163,8 @@ def _scan_one_status(row):
         risk_pct = (risk / entry * 100) if entry > 0 else 0.0
 
         quality_warnings = []
+        if atr_fallback:
+            quality_warnings.append("ATR fallback used: flat/zero recent trading range")
         if extension_pct > 8:
             quality_warnings.append("Price extended >8% above SMA20")
         if atr_above_sma20 > 2:
