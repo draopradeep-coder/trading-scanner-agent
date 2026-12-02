@@ -41,10 +41,10 @@ def main():
             raise RuntimeError("NSE security history API returned JSON but no data rows")
         print(f"HISTORY_FORMAT=JSON ROWS={len(rows)} SAMPLE={rows[0]}")
     else:
-        body = response.content[:300].decode("utf-8", errors="replace")
-        if len(response.content) < 100:
-            raise RuntimeError(f"NSE security history response is unexpectedly small: {body}")
-        print(f"HISTORY_FORMAT=CSV_OR_FILE SAMPLE={body!r}")
+        body = response.content[:500].decode("utf-8", errors="replace")
+        if "text/html" in content_type or "<html" in body.lower() or "<!doctype html" in body.lower():
+            raise RuntimeError("NSE history endpoint returned HTML, not historical data: " + body[:220].replace("\\n", " "))
+        raise RuntimeError(f"Unexpected history response type {content_type!r}; expected JSON/CSV data, got {body[:220]!r}")
     print("NSE_SECURITY_HISTORY_TEST=PASS")
 
 if __name__ == "__main__":
