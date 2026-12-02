@@ -10,7 +10,7 @@ Streamlit dashboard for NSE/BSE cash-equity research.
    brew install git python@3.13
    ```
 
-2. In Terminal, run these commands once:
+2. In Terminal, run these commands:
 
    ```bash
    git clone https://github.com/draopradeep-coder/trading-scanner-agent.git
@@ -18,33 +18,32 @@ Streamlit dashboard for NSE/BSE cash-equity research.
    bash start_mac.command
    ```
 
-   The launcher creates a private Python environment, installs the app requirements,
-   and starts the local dashboard. Open http://localhost:8501 in your browser.
-   Keep the Terminal window open while the dashboard is running.
+   The launcher creates a private Python environment, installs dependencies,
+   starts the full NSE/BSE scan in the background, and opens the local dashboard.
+   Open http://localhost:8501 in your browser. Keep the Mac awake and keep the
+   Terminal window open while you use the dashboard.
 
-## Run the full scan locally (recommended for long scans)
+## Full scan and resume
 
-For a continuous full-universe scan without repeatedly pressing buttons in Streamlit,
-open a second Terminal window, enter the project folder, and run:
+- The full-universe scan starts automatically when you run `bash start_mac.command`.
+- The scanner runs independently of Streamlit reruns and saves each completed stock
+  to `scanner_progress.json`.
+- Progress and failures are written to `local_scan.log`. You can inspect this file
+  in the project folder.
+- If the scan stops or the Mac restarts, run `bash scan_all_mac.command` from the
+  project folder to resume. It skips successfully analyzed stocks.
+- Do not run two scanner processes at once. The Mac launcher checks for an existing
+  local worker before starting another one.
 
-```bash
-.venv/bin/python scan_all_mac.py
-```
-
-Optional controls:
+Optional scan controls:
 
 ```bash
 bash scan_all_mac.command --batch-size 200 --workers 6 --retry-rounds 2
 ```
 
-The scanner saves each completed stock to `scanner_progress.json`. If interrupted,
-run the same command again; it resumes stocks not yet scanned and keeps successful
-results. Do not run the CLI scanner and the Streamlit scanner simultaneously because
-both use the same progress file.
-
 ## Progress and freshness
 
-- A scan checkpoint is retained across midnight and across app restarts when the same
+- A scan checkpoint is retained across midnight and app restarts when the same
   universe is loaded. It is not reset just because the calendar date changes.
 - Preserving results does not make old quotes current. Check the checkpoint timestamp
   and run a fresh scan for a new trading session when appropriate.
@@ -52,5 +51,5 @@ both use the same progress file.
 - Yahoo Finance daily history and exchange master downloads require internet access.
   Provider throttling, unavailable listings, and insufficient price history can leave
   some stocks failed. Failed rows are reported separately from successfully analyzed
-  rows; the scanner must not describe them as covered.
+  rows; they must not be counted as covered.
 - The scanner is a research tool, not an order execution system or a guarantee of returns.
