@@ -38,7 +38,7 @@ def test_nse_udiff_rows_normalize_to_symbol_ohlcv():
 def test_bse_udiff_uses_financial_instrument_id_for_scrip_code():
     raw = pd.DataFrame([{
         "TradDt": "2026-12-03",
-        "FinInstrmId": "500325",
+        "FinInstrmId": 500325.0,
         "TckrSymb": "RELIANCE",
         "SctySrs": "A",
         "OpnPric": "1500",
