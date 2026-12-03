@@ -12,6 +12,7 @@ __pycache__/
 .market_data_cache/
 scanner_progress_yahoo_legacy_backup.json
 scanner_progress.json
+scanner_progress.remote_cleared
 scanner_progress.*.tmp
 scanner_progress.restore.tmp
 paper_signal_journal.json
