@@ -62,4 +62,5 @@ bash scan_all_mac.command --batch-size 200 --workers 6 --retry-rounds 2
   Sector rotation also uses official NSE Indices. Sector classification for
   individual companies remains neutral/unknown until an official exchange sector
   master can be joined reliably for both exchanges.
+- The five-year Historical Backtest page is temporarily paused: it previously depended on Yahoo per-stock history. It will return only after a validated multi-year official NSE/BSE archive pipeline is available.
 - The scanner is a research tool, not an order execution system or a guarantee of returns.
