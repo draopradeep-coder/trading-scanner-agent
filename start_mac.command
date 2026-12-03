@@ -29,6 +29,9 @@ fi
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -r requirements.txt
 
+echo "Verifying official NSE and BSE bhavcopy feeds before starting the scanner..."
+.venv/bin/python scripts/verify_official_sources.py
+
 # Start one resumable full-universe scan in the background. Avoid launching
 # a duplicate worker if this launcher is run again while the scan is active.
 SCAN_PID=""
