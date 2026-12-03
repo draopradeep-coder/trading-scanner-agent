@@ -6,9 +6,19 @@ from zoneinfo import ZoneInfo
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import pandas as pd
 import numpy as np
-import yfinance as yf
 
 STATE_FILE = "scanner_progress.json"
+LEGACY_BACKUP_FILE = "scanner_progress_yahoo_legacy_backup.json"
+DATA_SOURCE_ID = "NSE+BSE official UDiFF bhavcopy"
+_MARKET_HISTORY_CACHE = None
+
+
+def _get_official_market_history():
+    global _MARKET_HISTORY_CACHE
+    if _MARKET_HISTORY_CACHE is None:
+        from exchange_bhavcopy import load_exchange_history
+        _MARKET_HISTORY_CACHE = load_exchange_history()
+    return _MARKET_HISTORY_CACHE
 
 
 def _rsi(close, period=14):
@@ -245,19 +255,27 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2):
             unique_rows[key] = row
     rows = list(unique_rows.values())
     keys = [_canonical_key(row) for row in rows]
-    fingerprint = hashlib.sha256("\n".join(keys).encode()).hexdigest()
+    fingerprint = hashlib.sha256((DATA_SOURCE_ID + "\n" + "\n".join(keys)).encode()).hexdigest()
     state = load_progress() or {}
     scan_date = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
 
-    # A full NSE/BSE scan can run across multiple calendar days. Keep its
-    # checkpoint until the universe changes; never discard thousands of
-    # completed records merely because midnight passed. The scan_date is the
-    # start date of this checkpoint, not a freshness guarantee for each quote.
-    if state.get("universe_fingerprint") != fingerprint:
+    # Keep legacy Yahoo results as an audit backup, but never count them as
+    # official exchange-data coverage.
+    source_changed = bool(state.get("records")) and state.get("data_source") != DATA_SOURCE_ID
+    if source_changed and not os.path.exists(LEGACY_BACKUP_FILE):
+        try:
+            with open(LEGACY_BACKUP_FILE, "w", encoding="utf-8") as handle:
+                json.dump(state, handle, ensure_ascii=False)
+        except OSError:
+            pass
+
+    # Retain the official-source checkpoint across midnight.
+    if state.get("universe_fingerprint") != fingerprint or state.get("data_source") != DATA_SOURCE_ID:
         state = {
             "records": {},
             "universe_total": len(rows),
             "universe_fingerprint": fingerprint,
+            "data_source": DATA_SOURCE_ID,
             "scan_date": scan_date,
             "scan_started_at": datetime.now(ZoneInfo("Asia/Kolkata")).isoformat()
         }
