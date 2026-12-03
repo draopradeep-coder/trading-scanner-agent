@@ -9,6 +9,8 @@ __pycache__/
 .streamlit/secrets.toml
 
 # Local scanner state and temporary atomic checkpoints
+.market_data_cache/
+scanner_progress_yahoo_legacy_backup.json
 scanner_progress.json
 scanner_progress.*.tmp
 scanner_progress.restore.tmp
