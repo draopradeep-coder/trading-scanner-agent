@@ -1,6 +1,7 @@
 
 """Daily technical scanner for NSE/BSE cash equities; resumable local progress."""
 import json, os, time, hashlib
+import requests
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -9,8 +10,40 @@ import numpy as np
 
 STATE_FILE = "scanner_progress.json"
 LEGACY_BACKUP_FILE = "scanner_progress_yahoo_legacy_backup.json"
+REMOTE_CLEAR_MARKER = "scanner_progress.remote_cleared"
+REMOTE_STATE_URL = "https://raw.githubusercontent.com/draopradeep-coder/trading-scanner-agent/scanner-state/scanner_progress.json"
 DATA_SOURCE_ID = "NSE+BSE official UDiFF bhavcopy"
 _MARKET_HISTORY_CACHE = None
+_REMOTE_PROGRESS_CACHE = {"expires": 0.0, "payload": None}
+
+
+def _load_remote_progress():
+    """Read the durable GitHub Actions checkpoint when running on ephemeral Cloud storage."""
+    global _REMOTE_PROGRESS_CACHE
+    now = time.monotonic()
+    if now < _REMOTE_PROGRESS_CACHE["expires"]:
+        payload = _REMOTE_PROGRESS_CACHE["payload"]
+        return json.loads(payload) if payload else None
+
+    payload_text = None
+    try:
+        response = requests.get(REMOTE_STATE_URL, timeout=(3, 8))
+        if response.status_code == 404:
+            response.raise_for_status()
+        response.raise_for_status()
+        payload = response.json()
+        if (
+            not isinstance(payload, dict)
+            or not isinstance(payload.get("records"), dict)
+            or payload.get("data_source") != DATA_SOURCE_ID
+        ):
+            raise ValueError("Remote scanner checkpoint is not a verified official-source snapshot.")
+        payload_text = json.dumps(payload, ensure_ascii=False)
+    except (requests.RequestException, ValueError, TypeError):
+        payload_text = None
+
+    _REMOTE_PROGRESS_CACHE = {"expires": now + 30.0, "payload": payload_text}
+    return json.loads(payload_text) if payload_text else None
 
 
 def _get_official_market_history():
@@ -150,14 +183,19 @@ def _scan_one_status(row, market_history):
         return {"status": "failed", "reason": str(exc)[:180]}
 
 def load_progress(include_legacy=False):
+    # A deliberate reset must not silently reload the durable remote checkpoint.
+    if os.path.exists(REMOTE_CLEAR_MARKER):
+        return None
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as f:
             state = json.load(f)
-        if not include_legacy and state.get("data_source") != DATA_SOURCE_ID:
-            return None
-        return state
-    except Exception:
-        return None
+        if include_legacy or state.get("data_source") == DATA_SOURCE_ID:
+            return state
+    except (OSError, ValueError, TypeError):
+        pass
+    # Streamlit Community Cloud has ephemeral local storage. Fall back to the
+    # scanner-state branch so recommendations and trade plans see the same scan.
+    return _load_remote_progress()
 
 
 def clear_progress():
@@ -165,6 +203,9 @@ def clear_progress():
         os.remove(STATE_FILE)
     except FileNotFoundError:
         pass
+    # Prevent load_progress() from restoring the remote copy after an explicit reset.
+    with open(REMOTE_CLEAR_MARKER, "w", encoding="utf-8") as marker:
+        marker.write("cleared")
 
 
 def _canonical_key(row):
@@ -189,6 +230,11 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2, market_h
     keys = [_canonical_key(row) for row in rows]
     fingerprint = hashlib.sha256((DATA_SOURCE_ID + "\n" + "\n".join(keys)).encode()).hexdigest()
     state = load_progress(include_legacy=True) or {}
+    # The first scan after an explicit reset starts a new local checkpoint.
+    try:
+        os.remove(REMOTE_CLEAR_MARKER)
+    except FileNotFoundError:
+        pass
     scan_date = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
 
     # Keep legacy Yahoo results as an audit backup, but never count them as
