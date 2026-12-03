@@ -62,14 +62,17 @@ def _scan_one_status(row, market_history):
         if missing:
             return {"status": "failed", "reason": "Official bhavcopy missing OHLCV fields: " + ", ".join(missing)}
 
-        clean = df.loc[:, ["Open", "High", "Low", "Close", "Volume"]].copy()
+        selected = (["Date"] if "Date" in df.columns else []) + ["Open", "High", "Low", "Close", "Volume"]
+        clean = df.loc[:, selected].copy()
         for field in clean.columns:
             clean[field] = pd.to_numeric(clean[field], errors="coerce")
         clean = clean.replace([np.inf, -np.inf], np.nan).dropna(subset=list(clean.columns))
         clean = clean[
             (clean["Close"] > 0) & (clean["High"] > 0)
             & (clean["Low"] > 0) & (clean["Volume"] >= 0)
-        ].sort_values("Date") if "Date" in clean.columns else clean
+        ]
+        if "Date" in clean.columns:
+            clean = clean.sort_values("Date")
         if len(clean) < 55:
             return {"status": "failed", "reason": f"Insufficient official daily history: {len(clean)} valid sessions; 55 required"}
 
