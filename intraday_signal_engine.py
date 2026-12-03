@@ -13,6 +13,8 @@ def scan_intraday_bars(bars, min_bars=30):
     if "Date" in df.columns:
         df = df.set_index("Date")
     df = df.sort_index()
+    if not isinstance(df.index, pd.DatetimeIndex):
+        return {"status": "invalid_data", "reason": "A valid DatetimeIndex or Date column is required"}
     required = ["Open", "High", "Low", "Close", "Volume"]
     for column in required:
         if column not in df.columns:
@@ -32,7 +34,10 @@ def scan_intraday_bars(bars, min_bars=30):
 
     close, high, low, volume = df.Close, df.High, df.Low, df.Volume
     typical_price = (high + low + close) / 3.0
-    vwap_series = (typical_price * volume).cumsum() / volume.cumsum().replace(0, np.nan)
+    session_key = pd.Series(df.index.date, index=df.index)
+    cumulative_pv = (typical_price * volume).groupby(session_key).cumsum()
+    cumulative_volume = volume.groupby(session_key).cumsum().replace(0, np.nan)
+    vwap_series = cumulative_pv / cumulative_volume
     ema9 = close.ewm(span=9, adjust=False).mean()
     ema20 = close.ewm(span=20, adjust=False).mean()
     true_range = pd.concat(
