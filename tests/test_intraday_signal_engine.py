@@ -25,4 +25,14 @@ class Intraday(unittest.TestCase):
   expected=((d['High']+d['Low']+d['Close'])/3*d['Volume']).sum()/d['Volume'].sum()
   self.assertAlmostEqual(r['vwap'],round(expected,2),places=2)
 
+
+ def test_vwap_resets_for_new_session(self):
+  first=self.bars(30); second=self.bars(30)
+  second.index=second.index+pd.Timedelta(days=1)
+  second['Close']=second['Close']+50; second['Open']=second['Open']+50
+  second['High']=second['High']+50; second['Low']=second['Low']+50
+  combined=pd.concat([first,second]); r=scan_intraday_bars(combined)
+  expected=((second['High']+second['Low']+second['Close'])/3*second['Volume']).sum()/second['Volume'].sum()
+  self.assertAlmostEqual(r['vwap'],round(expected,2),places=2)
+
 if __name__=='__main__': unittest.main()
