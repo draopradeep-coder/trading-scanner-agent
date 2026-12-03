@@ -132,6 +132,7 @@ def main():
             batch_size=max(args.batch_size, failed_before),
             retry_failed=True,
             workers=args.workers,
+            market_history=market_history,
         )
         report(summary, f"Retry {round_number}")
         failed_after = int(summary.get("failed", 0))
