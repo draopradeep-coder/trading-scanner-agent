@@ -66,16 +66,16 @@ def test_retry_failed_queue_drains_over_multiple_batches():
             _, first, _ = se.scan_batch(universe, batch_size=1000, workers=1, market_history={})
             assert first["failed"] == 1000
             # Scan remaining 5 normally; failed symbols are retained in state.
-            _, second, _ = se.scan_batch(universe, batch_size=1000, workers=1)
+            _, second, _ = se.scan_batch(universe, batch_size=1000, workers=1, market_history={})
             assert second["failed"] == 1005
         retry_calls = []
         def retry_success(row, market_history):
             retry_calls.append(row["symbol"])
             return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50, "volume_ratio": 1.0}, "candidate": True}
         with patch.object(se, "STATE_FILE", state_file), patch.object(se, "_scan_one_status", retry_success):
-            _, retry1, _ = se.scan_batch(universe, batch_size=1000, retry_failed=True, workers=1)
+            _, retry1, _ = se.scan_batch(universe, batch_size=1000, retry_failed=True, workers=1, market_history={})
             assert retry1["analyzed"] == 1000
-            _, retry2, _ = se.scan_batch(universe, batch_size=1000, retry_failed=True, workers=1)
+            _, retry2, _ = se.scan_batch(universe, batch_size=1000, retry_failed=True, workers=1, market_history={})
             assert retry2["analyzed"] == 1005
         assert len(retry_calls) == 1005
 
@@ -92,7 +92,7 @@ def test_failed_rows_are_not_mixed_into_normal_unscanned_batch():
             _, first, _ = se.scan_batch(universe, batch_size=2, workers=1, market_history={})
             assert first["processed"] == 2 and first["pending"] == 2
             scanned.clear()
-            _, second, _ = se.scan_batch(universe, batch_size=2, workers=1)
+            _, second, _ = se.scan_batch(universe, batch_size=2, workers=1, market_history={})
             assert set(scanned) == {"T2", "T3"}
             assert second["processed"] == 4 and second["pending"] == 0
             assert second["failed"] == 4
