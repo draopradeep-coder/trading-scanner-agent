@@ -19,10 +19,10 @@ if st.button("Load / refresh official market overview", key="home_market_overvie
 if st.session_state.get("home_regime_error"):
  st.warning("Market overview unavailable: " + st.session_state["home_regime_error"])
 result=st.session_state.get("home_regime", {})
+details=result.get("details", {}) if result else {}
 if result:
  regime=result.get("regime","UNKNOWN")
  st.metric("Market Regime • NIFTY 50 + Bank Nifty confirmation",regime)
- details=result.get("details",{})
  cols=st.columns(2)
  for col,name in zip(cols,["NIFTY 50","BANK NIFTY"]):
   with col:
