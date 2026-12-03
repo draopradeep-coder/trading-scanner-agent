@@ -9,19 +9,32 @@ st.markdown("""<style>.block-container{padding-top:1.4rem}.hero{padding:1.5rem;b
 st.markdown('<div class="hero"><h1>📈 TraderPrp Trading Scanner</h1><p>Indian cash-equity research • Daily momentum & swing setups</p><p>Market context first. Stock selection second. Risk awareness always.</p></div>',unsafe_allow_html=True)
 st.subheader("🌡️ Market overview")
 if st.button("🔄 Refresh market overview", key="home_market_overview_refresh_v2"): load_regime.clear()
-with st.spinner("Loading benchmark context..."): result=load_regime()
-regime=result.get("regime","UNKNOWN")
-st.metric("Market Regime • NIFTY 50 + Bank Nifty confirmation",regime)
-details=result.get("details",{})
-cols=st.columns(2)
-for col,name in zip(cols,["NIFTY 50","BANK NIFTY"]):
- with col:
-  d=details.get(name)
-  if d:
-   st.markdown(f"**{name}**"); st.metric("Latest close (daily data)",f"{d['price']:,.2f}",f"20-session change: {d['change20']*100:+.2f}%"); st.caption(f"SMA20 {d['sma20']:,.2f} · SMA50 {d['sma50']:,.2f}")
-  else: st.warning(f"{name}: unavailable")
-st.caption(result.get("message",""))
-if result.get("issues"): st.warning("Data issues: "+"; ".join(result["issues"]))
+if st.button("Load / refresh official market overview", key="home_market_overview_refresh_v2"):
+ load_regime.clear()
+ with st.spinner("Loading official NSE benchmark history..."):
+  try:
+   st.session_state["home_regime"] = load_regime()
+   st.session_state.pop("home_regime_error", None)
+  except Exception as exc:
+   st.session_state["home_regime_error"] = str(exc)
+if st.session_state.get("home_regime_error"):
+ st.warning("Market overview unavailable: " + st.session_state["home_regime_error"])
+result=st.session_state.get("home_regime", {})
+if result:
+ regime=result.get("regime","UNKNOWN")
+ st.metric("Market Regime • NIFTY 50 + Bank Nifty confirmation",regime)
+ details=result.get("details",{})
+ cols=st.columns(2)
+ for col,name in zip(cols,["NIFTY 50","BANK NIFTY"]):
+  with col:
+   d=details.get(name)
+   if d:
+    st.markdown(f"**{name}**"); st.metric("Latest close (daily data)",f"{d['price']:,.2f}",f"20-session change: {d['change20']*100:+.2f}%"); st.caption(f"SMA20 {d['sma20']:,.2f} · SMA50 {d['sma50']:,.2f}")
+   else: st.warning(f"{name}: unavailable")
+ st.caption(result.get("message",""))
+ if result.get("issues"): st.warning("Data issues: "+"; ".join(result["issues"]))
+else:
+ st.info("The dashboard is ready. Load the official NSE market overview when you need it; this avoids delaying the cloud homepage while historical archives are fetched.")
 st.subheader("🛡️ Market Risk Meter")
 n=details.get("NIFTY 50"); b=details.get("BANK NIFTY")
 if n:
@@ -34,7 +47,7 @@ if n:
  st.metric("Rule-based risk status",label,f"Trend score {score}/{maxscore}")
  st.write(guidance)
  st.caption("Score uses NIFTY price vs SMA20/SMA50 and SMA50 direction, with Bank Nifty trend confirmation when data is available. It is a heuristic—not a forecast or probability.")
-else: st.warning("Risk Meter unavailable because NIFTY data could not be loaded.")
+elif result: st.warning("Risk Meter unavailable because NIFTY data could not be loaded.")
 
 # Optional breadth snapshot; on-demand to keep Home fast.
 st.subheader("📊 Market Breadth Snapshot")
