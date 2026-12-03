@@ -149,10 +149,13 @@ def _scan_one_status(row, market_history):
     except Exception as exc:
         return {"status": "failed", "reason": str(exc)[:180]}
 
-def load_progress():
+def load_progress(include_legacy=False):
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as f:
-            return json.load(f)
+            state = json.load(f)
+        if not include_legacy and state.get("data_source") != DATA_SOURCE_ID:
+            return None
+        return state
     except Exception:
         return None
 
@@ -185,7 +188,7 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2, market_h
     rows = list(unique_rows.values())
     keys = [_canonical_key(row) for row in rows]
     fingerprint = hashlib.sha256((DATA_SOURCE_ID + "\n" + "\n".join(keys)).encode()).hexdigest()
-    state = load_progress() or {}
+    state = load_progress(include_legacy=True) or {}
     scan_date = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
 
     # Keep legacy Yahoo results as an audit backup, but never count them as
