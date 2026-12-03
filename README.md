@@ -26,8 +26,8 @@ Streamlit dashboard for NSE/BSE cash-equity research.
 ## Full scan and resume
 
 - The full-universe scan starts automatically when you run `bash start_mac.command`.
-- The scanner runs independently of Streamlit reruns and saves each completed stock
-  to `scanner_progress.json`.
+- The scanner runs independently of Streamlit reruns, downloads exchange-wide official
+  daily archives once, and saves each completed stock to `scanner_progress.json`.
 - Progress and failures are written to `local_scan.log`. You can inspect this file
   in the project folder.
 - If the scan stops or the Mac restarts, run `bash scan_all_mac.command` from the
@@ -48,8 +48,18 @@ bash scan_all_mac.command --batch-size 200 --workers 6 --retry-rounds 2
 - Preserving results does not make old quotes current. Check the checkpoint timestamp
   and run a fresh scan for a new trading session when appropriate.
 - Keep `scanner_progress.json` to resume. It is intentionally excluded from Git.
-- Yahoo Finance daily history and exchange master downloads require internet access.
-  Provider throttling, unavailable listings, and insufficient price history can leave
-  some stocks failed. Failed rows are reported separately from successfully analyzed
-  rows; they must not be counted as covered.
+- Scanner price history comes from official NSE CM-UDiFF and BSE CM-UDiFF
+  exchange-wide daily bhavcopy files. The scanner does not use Yahoo Finance or
+  make one price request per stock.
+- The first official-history build downloads recent exchange-wide daily archives
+  (at least 58 trading dates per exchange) and caches them in .market_data_cache.
+  Subsequent runs reuse the cached archives and fetch only missing dates.
+- Stocks absent from the official archives or with fewer than 55 valid daily
+  observations remain failed; they are never silently substituted with another
+  data provider. Failed rows are reported separately from successfully analyzed
+  rows and must not be counted as covered.
+- The dashboard's market regime uses official NSE Indices historical index data.
+  Sector rotation also uses official NSE Indices. Sector classification for
+  individual companies remains neutral/unknown until an official exchange sector
+  master can be joined reliably for both exchanges.
 - The scanner is a research tool, not an order execution system or a guarantee of returns.
