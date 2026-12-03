@@ -2,6 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Make project-root modules importable from scripts/ and other subdirectories.
+export PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}"
+
 PYTHON_BIN=""
 for candidate in python3.13 python3; do
   if command -v "$candidate" >/dev/null 2>&1; then
