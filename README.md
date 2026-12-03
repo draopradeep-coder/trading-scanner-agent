@@ -77,3 +77,12 @@ bash scan_all_mac.command --batch-size 200 --workers 6 --retry-rounds 2
   master can be joined reliably for both exchanges.
 - The five-year Historical Backtest page is temporarily paused: it previously depended on Yahoo per-stock history. It will return only after a validated multi-year official NSE/BSE archive pipeline is available.
 - The scanner is a research tool, not an order execution system or a guarantee of returns.
+
+
+## Streamlit Community Cloud
+
+Deploy from repository `draopradeep-coder/trading-scanner-agent`, branch `main`, entry point `app.py`. The configured runtime is Python 3.13. The Home page is intentionally lightweight; official NSE index history is fetched only when requested.
+
+The cloud trade-plan pages read the verified official-source checkpoint from the `scanner-state` branch when no local checkpoint exists. This keeps the scan results available across Streamlit Cloud restarts. Trade Monitor paper trades remain instance-local; download its JSON backup before a redeploy or reset.
+
+A fresh full-universe scan can be started by pushing a commit to `main` whose commit message contains `[launch-full-scan]`. The GitHub Actions worker uses official NSE/BSE daily bhavcopy price history and saves progress to `scanner-state`. Do not run a second full scan concurrently.
