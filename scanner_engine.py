@@ -42,83 +42,42 @@ def _tier(score):
     return "C"
 
 
-def _scan_one_status(row):
-    symbol = str(row.get("symbol", "")).strip()
+def _scan_one_status(row, market_history):
+    symbol = str(row.get("symbol", "")).strip().upper()
     exchange = str(row.get("exchange", "")).upper()
-    symbol = symbol.upper().strip().removesuffix(".NS").removesuffix(".BO")
+    symbol = symbol.removesuffix(".NS").removesuffix(".BO")
 
     if symbol in ("", "NAN", "NONE", "NULL", "<NA>"):
         return {"status": "failed", "reason": "Invalid symbol"}
     if exchange not in ("NSE", "BSE"):
         return {"status": "failed", "reason": "Invalid exchange"}
 
-    ticker = symbol + (".NS" if exchange == "NSE" else ".BO")
-    df = None
-    last_error = ""
-
-    # Avoid rapid-fire requests to Yahoo from Streamlit Cloud; its shared IPs
-    # are commonly throttled. Use paced retries and treat empty data explicitly.
-    for attempt in range(2):
-        try:
-            df = yf.download(
-                ticker, period="6mo", interval="1d",
-                auto_adjust=True, progress=False, threads=False, timeout=12
-            )
-            if df is not None and not df.empty and len(df) >= 55:
-                break
-            last_error = "Empty response / insufficient daily history"
-        except Exception as e:
-            last_error = (type(e).__name__ + ": " + str(e))[:180]
-        if attempt == 0:
-            time.sleep(4)
-
-    if df is None or df.empty or len(df) < 55:
-        return {"status": "failed", "reason": last_error or "Insufficient data"}
+    df = market_history.get(f"{exchange}:{symbol}")
+    if df is None or df.empty:
+        return {"status": "failed", "reason": "No matching security rows in official NSE/BSE UDiFF bhavcopy history"}
 
     try:
-        if isinstance(df.columns, pd.MultiIndex):
-            # Select requested ticker explicitly if present; support both layouts.
-            ticker_levels = [
-                level for level in range(df.columns.nlevels)
-                if ticker in set(map(str, df.columns.get_level_values(level)))
-            ]
-            if ticker_levels:
-                df = df.xs(ticker, axis=1, level=ticker_levels[0], drop_level=True)
-            if isinstance(df.columns, pd.MultiIndex):
-                field_names = {"Open", "High", "Low", "Close", "Volume"}
-                chosen_level = next(
-                    (level for level in range(df.columns.nlevels)
-                     if field_names.intersection(set(map(str, df.columns.get_level_values(level))))),
-                    0
-                )
-                df.columns = df.columns.get_level_values(chosen_level)
-
         required = ("Close", "High", "Low", "Volume")
         missing = [field for field in required if field not in df.columns]
         if missing:
-            return {"status": "failed", "reason": "Missing OHLCV fields: " + ", ".join(missing)}
+            return {"status": "failed", "reason": "Official bhavcopy missing OHLCV fields: " + ", ".join(missing)}
 
-        # Yahoo can include a partial/latest daily candle or sparse rows. Clean
-        # OHLCV together before calculating indicators so NaNs/infinities in
-        # an otherwise long history do not invalidate the entire symbol.
-        clean = df.loc[:, list(required)].copy()
-        for field in required:
+        clean = df.loc[:, ["Open", "High", "Low", "Close", "Volume"]].copy()
+        for field in clean.columns:
             clean[field] = pd.to_numeric(clean[field], errors="coerce")
-        clean = clean.replace([np.inf, -np.inf], np.nan).dropna(subset=list(required))
+        clean = clean.replace([np.inf, -np.inf], np.nan).dropna(subset=list(clean.columns))
         clean = clean[
             (clean["Close"] > 0) & (clean["High"] > 0)
             & (clean["Low"] > 0) & (clean["Volume"] >= 0)
-        ]
+        ].sort_values("Date") if "Date" in clean.columns else clean
         if len(clean) < 55:
-            return {"status": "failed", "reason": "Insufficient valid OHLCV history"}
+            return {"status": "failed", "reason": f"Insufficient official daily history: {len(clean)} valid sessions; 55 required"}
 
-        close, high, low, volume = [clean[c].astype(float) for c in required]
-
+        close, high, low, volume = [clean[col].astype(float) for col in ("Close", "High", "Low", "Volume")]
         price = float(close.iloc[-1])
         sma20 = float(close.rolling(20).mean().iloc[-1])
         sma50 = float(close.rolling(50).mean().iloc[-1])
         rsi = float(_rsi(close).iloc[-1])
-
         if not np.isfinite(rsi):
             rsi = 50.0
 
@@ -127,35 +86,20 @@ def _scan_one_status(row):
             (high - close.shift()).abs(),
             (low - close.shift()).abs()
         ], axis=1).max(axis=1)
-
         atr = float(tr.rolling(14, min_periods=1).mean().iloc[-1])
         avgvol = float(volume.rolling(20, min_periods=1).mean().iloc[-1])
-
-        # Some thinly traded Indian cash equities have repeated/flat OHLC
-        # candles, which can produce a zero or missing ATR despite valid
-        # close/SMA history. Keep the stock analyzable with a conservative
-        # 1% price-range floor rather than marking thousands of valid rows
-        # as failed. Invalid price or moving averages remain hard failures.
-        if not all(np.isfinite(x) and x > 0 for x in [price, sma20, sma50]):
-            return {
-                "status": "failed",
-                "reason": (
-                    f"Invalid core data: price={price}, "
-                    f"sma20={sma20}, sma50={sma50}"
-                )[:180],
-            }
+        if not all(np.isfinite(x) and x > 0 for x in (price, sma20, sma50)):
+            return {"status": "failed", "reason": "Invalid price or moving-average values in official bhavcopy"}
         atr_fallback = not np.isfinite(atr) or atr <= 0
         if atr_fallback:
             atr = max(price * 0.01, 0.05)
 
-        volratio = float(volume.iloc[-1] / avgvol) if avgvol and np.isfinite(avgvol) else 0
+        volratio = float(volume.iloc[-1] / avgvol) if avgvol and np.isfinite(avgvol) else 0.0
         if not np.isfinite(volratio):
-            volratio = 0
-
+            volratio = 0.0
         prior_high = float(high.iloc[-21:-1].max())
         breakout = price > prior_high
         trend = price > sma20 > sma50
-
         score = int(
             (25 if price > sma20 else 0)
             + (25 if sma20 > sma50 else 0)
@@ -167,11 +111,9 @@ def _scan_one_status(row):
         entry = price
         stop = entry - 1.5 * atr
         risk = entry - stop
-
         extension_pct = (price / sma20 - 1) * 100 if sma20 > 0 else 0.0
         atr_above_sma20 = (price - sma20) / atr if atr > 0 else 0.0
-        risk_pct = (risk / entry * 100) if entry > 0 else 0.0
-
+        risk_pct = risk / entry * 100 if entry > 0 else 0.0
         quality_warnings = []
         if atr_fallback:
             quality_warnings.append("ATR fallback used: flat/zero recent trading range")
@@ -184,41 +126,25 @@ def _scan_one_status(row):
         if risk_pct > 8:
             quality_warnings.append("Stop distance exceeds 8% of entry")
         if not breakout:
-            quality_warnings.append(
-                "Awaiting close above prior 20-session high for breakout confirmation"
-            )
+            quality_warnings.append("Awaiting close above prior 20-session high for breakout confirmation")
 
         result = {
-            "symbol": symbol,
-            "exchange": exchange,
-            "ticker": ticker,
-            "price": round(price, 2),
-            "rsi14": round(rsi, 1),
-            "atr14": round(atr, 2),
-            "volume_ratio": round(volratio, 2),
-            "sma20": round(sma20, 2),
-            "sma50": round(sma50, 2),
-            "breakout20": bool(breakout),
-            "trend_up": bool(trend),
-            "score": score,
-            "tier": _tier(score),
-            "entry": round(entry, 2),
-            "stop_loss": round(stop, 2),
-            "target1": round(entry + risk, 2),
-            "target2": round(entry + 2 * risk, 2),
-            "target3": round(entry + 3 * risk, 2),
-            "setup": "Swing / momentum (daily data)",
-            "quality_warnings": quality_warnings,
-            "extension_pct": round(extension_pct, 2),
-            "atr_above_sma20": round(atr_above_sma20, 2),
-            "risk_pct": round(risk_pct, 2)
+            "symbol": symbol, "exchange": exchange, "ticker": f"{exchange}:{symbol}",
+            "price": round(price, 2), "rsi14": round(rsi, 1), "atr14": round(atr, 2),
+            "volume_ratio": round(volratio, 2), "sma20": round(sma20, 2),
+            "sma50": round(sma50, 2), "breakout20": bool(breakout), "trend_up": bool(trend),
+            "score": score, "tier": _tier(score), "entry": round(entry, 2),
+            "stop_loss": round(stop, 2), "target1": round(entry + risk, 2),
+            "target2": round(entry + 2 * risk, 2), "target3": round(entry + 3 * risk, 2),
+            "setup": "Swing / momentum (official exchange daily data)",
+            "data_source": DATA_SOURCE_ID,
+            "data_date": str(clean["Date"].max()) if "Date" in clean.columns else "",
+            "quality_warnings": quality_warnings, "extension_pct": round(extension_pct, 2),
+            "atr_above_sma20": round(atr_above_sma20, 2), "risk_pct": round(risk_pct, 2)
         }
-
         return {"status": "analyzed", "result": result, "candidate": score >= 40}
-
-    except Exception as e:
-        return {"status": "failed", "reason": str(e)[:180]}
-
+    except Exception as exc:
+        return {"status": "failed", "reason": str(exc)[:180]}
 
 def load_progress():
     try:
