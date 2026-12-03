@@ -23,6 +23,19 @@ Streamlit dashboard for NSE/BSE cash-equity research.
    Open http://localhost:8501 in your browser. Keep the Mac awake and keep the
    Terminal window open while you use the dashboard.
 
+## Verify official exchange feeds first
+
+After pulling the latest code and installing requirements, run this preflight
+before starting the full scan:
+
+```bash
+.venv/bin/python scripts/verify_official_sources.py
+```
+
+It checks the latest available official NSE and BSE UDiFF bhavcopy files and
+verifies that their security identifiers match the loaded exchange universe.
+Do not start the full scan unless both exchanges pass.
+
 ## Full scan and resume
 
 - The full-universe scan starts automatically when you run `bash start_mac.command`.
