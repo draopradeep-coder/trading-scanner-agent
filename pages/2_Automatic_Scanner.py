@@ -10,7 +10,7 @@ from paper_signal_journal import record_signal, load_journal
 st.set_page_config(page_title="TraderPrp | Automatic Scanner",layout="wide")
 st.title("Automatic Stock Scanner")
 st.caption("Daily-bar momentum and swing candidates across the loaded NSE/BSE cash-equity universe. Not intraday live signals.")
-st.caption("Scanner build: v7 | short resumable batches + paced provider retries")
+st.caption("Scanner data: official NSE/BSE CM-UDiFF daily bhavcopy archives | no Yahoo Finance price feed")
 
 def canonical_stock_key(row):
     exchange = str(row.get("exchange", "")).strip().upper()
@@ -105,7 +105,7 @@ if source_errors:
         for error in other_errors: st.caption(error)
 total=len(universe)
 st.metric("Universe loaded",total)
-st.caption("Universe size is not completed scan coverage. Background scan checkpoints are stored on GitHub's scanner-state branch.")
+st.caption("Universe size is not completed scan coverage. Local scan checkpoints are stored in scanner_progress.json.")
 
 @st.cache_data(ttl=30, show_spinner=False)
 def load_background_progress():
@@ -140,7 +140,7 @@ if background_progress:
     st.progress(min(1.0, bg_analyzed / max(total, 1)))
     st.caption(f"Background checkpoint: {background_progress.get('updated', 'unknown')} | Scan date: {background_progress.get('scan_date', 'unknown')}")
 elif background_progress is None:
-    st.info("Background worker has not published its first checkpoint yet. The separate worker runs through GitHub Actions.")
+    st.info("Background worker has not published its first checkpoint yet. The separate local worker is started by start_mac.command.")
 
 
 # Full technical-results backup and guarded restore; separate from status-only CSV.
@@ -206,7 +206,7 @@ if progress and progress.get("records"):
     st.info(
         f"Saved scan checkpoint: {len(progress['records']):,} records "
         f"(started {progress.get('scan_date', 'date unknown')}). "
-        "Progress is preserved across midnight; older stock quotes may need a fresh daily scan."
+        "Progress is preserved across midnight; official exchange daily archives are cached locally and can be refreshed for a new trading session."
     )
 c1,c2,c3,c4=st.columns(4)
 with c1: resume=st.button("Scan Next 1000",type="primary",use_container_width=True)
@@ -249,7 +249,7 @@ if should_scan:
                     st.rerun()
             else:
                 # After the first complete pass, automatically retry failed rows once.
-                # This catches transient Yahoo Finance throttling/empty responses
+                # This catches transient official archive retrieval or data parsing failures
                 # without requiring the user to press a separate Retry button.
                 st.session_state["auto_scan_all"] = False
                 saved = load_progress() or {}
