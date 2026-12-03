@@ -12,5 +12,8 @@ def apply_sector_context(candidates):
     out["sector"] = "Unknown"
     out["sector_status"] = "Unknown"
     out["sector_bonus"] = 0
-    out["sector_rank_score"] = pd.to_numeric(out.get("score", 0), errors="coerce").fillna(0).astype(int)
+    if "score" in out.columns:
+        out["sector_rank_score"] = pd.to_numeric(out["score"], errors="coerce").fillna(0).astype(int)
+    else:
+        out["sector_rank_score"] = 0
     return out
