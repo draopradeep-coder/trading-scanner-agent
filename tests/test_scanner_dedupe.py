@@ -63,7 +63,7 @@ def test_retry_failed_queue_drains_over_multiple_batches():
         def initial_fail(row, market_history):
             return {"status": "failed", "reason": "temporary"}
         with patch.object(se, "STATE_FILE", state_file), patch.object(se, "_scan_one_status", initial_fail):
-            _, first, _ = se.scan_batch(universe, batch_size=1000, workers=1)
+            _, first, _ = se.scan_batch(universe, batch_size=1000, workers=1, market_history={})
             assert first["failed"] == 1000
             # Scan remaining 5 normally; failed symbols are retained in state.
             _, second, _ = se.scan_batch(universe, batch_size=1000, workers=1)
