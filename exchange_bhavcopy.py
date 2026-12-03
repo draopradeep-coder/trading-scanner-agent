@@ -87,6 +87,10 @@ def normalize_exchange_bhavcopy(raw: pd.DataFrame, exchange: str, trade_date: da
 
     out = pd.DataFrame()
     out["Symbol"] = raw[symbol_col].astype(str).str.strip().str.upper()
+    if exchange == "BSE":
+        numeric_codes = pd.to_numeric(raw[symbol_col], errors="coerce")
+        whole_codes = numeric_codes.notna() & (numeric_codes % 1 == 0)
+        out.loc[whole_codes, "Symbol"] = numeric_codes.loc[whole_codes].astype("int64").astype(str)
     out["Date"] = pd.to_datetime(raw[date_col], errors="coerce")
     out["Series"] = raw[series_col].astype(str).str.strip().str.upper() if series_col is not None else ""
     for name, column in fields.items():
@@ -97,10 +101,11 @@ def normalize_exchange_bhavcopy(raw: pd.DataFrame, exchange: str, trade_date: da
         (out["Open"] > 0) & (out["High"] > 0) & (out["Low"] > 0)
         & (out["Close"] > 0) & (out["Volume"] >= 0)
     ]
-    # NSE cash-equity rows can contain multiple series. Keep EQ first; other
-    # valid series remain available for securities that are not in EQ.
-    if exchange == "NSE" and (out["Series"] == "EQ").any():
-        out = out[out["Series"] == "EQ"]
+    # Prefer EQ rows where a symbol has an EQ listing, but retain BE/BZ rows
+    # for securities whose current cash series is not EQ.
+    if exchange == "NSE":
+        eq_symbols = set(out.loc[out["Series"] == "EQ", "Symbol"])
+        out = out[(out["Series"] == "EQ") | (~out["Symbol"].isin(eq_symbols))]
     out["Exchange"] = exchange
     return out[["Exchange", "Symbol", "Date", "Open", "High", "Low", "Close", "Volume"]].drop_duplicates(
         ["Exchange", "Symbol", "Date"], keep="last"
