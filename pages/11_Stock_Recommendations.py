@@ -14,7 +14,7 @@ st.warning("Research shortlist only. Verify live price, liquidity, market condit
 with st.expander("Scoring"):st.markdown("Trend, SMA alignment, 20-session breakout, volume and RSI checklist; scores are not profit probabilities.")
 with st.sidebar:
  min_score=st.slider("Minimum score",40,100,40,5);exchanges=st.multiselect("Exchange",sorted(df.exchange.unique()),default=sorted(df.exchange.unique()));tiers=st.multiselect("Tier",["A+","A","B","C"],default=["A+","A","B","C"]);breakout=st.checkbox("Breakout only");uptrend=st.checkbox("Trend aligned only");max_rsi=st.slider("Max RSI",40,100,85)
-view=df[(df.score>=min_score)&df.exchange.isin(exchanges)&df.tier.isin(tiers)&(df.rsi14<=max_rsi)].copy()
+view=df[(df.score>=min_score)&df.exchange.isin(exchanges)&df.tier.isin(tiers)&(df.rsi14.isna()|(df.rsi14<=max_rsi))].copy()
 if breakout:view=view[view.breakout20==True]
 if uptrend:view=view[view.trend_up==True]
 if view.empty:st.info("No matches; adjust filters.");st.stop()
@@ -36,5 +36,5 @@ if st.button("Add to Trade Monitor (paper)",type="primary"):
  if not any(t.get("symbol")==pick and t.get("entry")==float(row.entry) for t in trades):
   snap=update_trade_status(float(row.entry),float(row.stop_loss),[float(row.target1),float(row.target2),float(row.target3)],float(row.entry),remaining_qty=qty or 1)
   trades.insert(0,{"symbol":pick,"exchange":row.exchange,"entry":float(row.entry),"stop_loss":float(row.stop_loss),"target1":float(row.target1),"target2":float(row.target2),"target3":float(row.target3),"ltp":float(row.entry),"quantity":qty or 1,"source":"Stock Recommendations",**snap});save_trade_rows(trades);st.success("Added for paper monitoring and saved.")
- else:st.info("Already added.")
+ else:st.info("This candidate is already saved in the shared Trade Monitor.")
 st.download_button("Download recommendations CSV",view.to_csv(index=False).encode("utf-8"),"TraderPrp_Recommendations.csv")
