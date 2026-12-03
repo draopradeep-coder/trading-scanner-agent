@@ -32,7 +32,7 @@ failed = sum(x.get("status") == "failed" for x in records.values())
 st.info(f"Snapshot: {progress.get('updated', 'unknown')} · {analyzed:,} analyzed · {failed:,} failed · {len(df):,} eligible setups")
 
 # Match exchange symbols safely, tolerating common suffix formats.
-symbol_key = df["symbol"].astype(str).str.upper().str.replace(r"\\.(NS|BO)$", "", regex=True)
+symbol_key = df["symbol"].astype(str).str.upper().str.replace(r"\.(NS|BO)$", "", regex=True)
 priority_rows = []
 for item in PRIORITY_WATCHLIST:
     matches = df[(symbol_key == item["symbol"]) & (df["exchange"].astype(str).str.upper() == item["exchange"])]
