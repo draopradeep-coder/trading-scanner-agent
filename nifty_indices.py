@@ -1,7 +1,8 @@
 """Official NSE daily index archive client (no third-party price feed)."""
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
+from io import StringIO
 from pathlib import Path
 import time
 
@@ -41,7 +42,7 @@ def _read_archive(day: date, session: requests.Session) -> pd.DataFrame:
     if cache_file.exists():
         try:
             raw = cache_file.read_text(encoding="utf-8-sig")
-            return pd.read_csv(pd.io.common.StringIO(raw))
+            return pd.read_csv(StringIO(raw))
         except Exception:
             cache_file.unlink(missing_ok=True)
 
@@ -55,7 +56,7 @@ def _read_archive(day: date, session: requests.Session) -> pd.DataFrame:
         # NSE sometimes returns an HTML access/maintenance page with HTTP 200.
         return pd.DataFrame()
     cache_file.write_text(response.text, encoding="utf-8")
-    return pd.read_csv(pd.io.common.StringIO(response.text))
+    return pd.read_csv(StringIO(response.text))
 
 
 def fetch_index_history(
