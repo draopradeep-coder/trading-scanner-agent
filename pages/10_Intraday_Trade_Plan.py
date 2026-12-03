@@ -6,21 +6,58 @@ from trade_monitor_store import load_saved_trades, save_trade_rows
 
 st.set_page_config(page_title="TraderPrp | Intraday Trade Plan", page_icon="⚡", layout="wide")
 st.title("⚡ Intraday Trade Plan")
-st.caption("Prior-session daily-bar candidates to prepare an intraday watchlist. This is not a live intraday signal or an opening recommendation.")
+st.caption("Pre-market priorities plus ranked candidates from the latest successful NSE/BSE cash-equity scan.")
+
+# User-selected priorities are a watchlist, not automatic BUY calls.
+PRIORITY_WATCHLIST = [
+    {"symbol": "FORTIS", "exchange": "NSE", "priority": 1, "focus": "Primary watch"},
+    {"symbol": "CYIENT", "exchange": "NSE", "priority": 2, "focus": "Primary watch"},
+    {"symbol": "NETWEB", "exchange": "NSE", "priority": 3, "focus": "Secondary watch"},
+]
+st.subheader("⭐ Priority Watchlist")
+st.caption("Your selected focus for this session. A stock becomes actionable only after today's scan data and live-market confirmation are available.")
 progress, df, error = load_trade_plan_candidates(200, 40)
 if error:
+    st.dataframe(pd.DataFrame([
+        {**item, "scan status": "Awaiting today's verified scan", "trade status": "No entry until confirmed"}
+        for item in PRIORITY_WATCHLIST
+    ]), hide_index=True, use_container_width=True)
     st.warning(error)
-    st.info("This page becomes available after today's official NSE/BSE scan has saved successful analysis records.")
+    st.info("The priority names remain visible, but TraderPrp will not invent prices, entry triggers, stop-losses or targets while verified data is unavailable.")
     st.stop()
 
 records = progress.get("records", {})
 analyzed = sum(x.get("status") == "analyzed" for x in records.values())
 failed = sum(x.get("status") == "failed" for x in records.values())
 st.info(f"Snapshot: {progress.get('updated', 'unknown')} · {analyzed:,} analyzed · {failed:,} failed · {len(df):,} eligible setups")
-st.warning("Use this only to prepare a watchlist. On the session, confirm live price, VWAP, opening-range breakout, traded volume and liquidity. Do not chase a gap-up. No live feed is connected.")
+
+# Match exchange symbols safely, tolerating common suffix formats.
+symbol_key = df["symbol"].astype(str).str.upper().str.replace(r"\\.(NS|BO)$", "", regex=True)
+priority_rows = []
+for item in PRIORITY_WATCHLIST:
+    matches = df[(symbol_key == item["symbol"]) & (df["exchange"].astype(str).str.upper() == item["exchange"])]
+    if matches.empty:
+        priority_rows.append({**item, "scan status": "Not in eligible scan results", "trade status": "Wait — no verified setup"})
+    else:
+        row = matches.sort_values("score", ascending=False).iloc[0]
+        priority_rows.append({
+            **item,
+            "scan status": "Eligible in today's scan",
+            "stars": row.get("stars", ""),
+            "score": row.get("score", ""),
+            "last daily close": row.get("price", ""),
+            "reference entry": row.get("entry", ""),
+            "stop loss": row.get("stop_loss", ""),
+            "target 1": row.get("target1", ""),
+            "target 2": row.get("target2", ""),
+            "target 3": row.get("target3", ""),
+            "trade status": "Wait for live VWAP + opening-range + volume confirmation",
+        })
+st.dataframe(pd.DataFrame(priority_rows), hide_index=True, use_container_width=True)
+st.warning("These are watchlist priorities, not BUY orders. Daily-bar prices are reference levels only. On the session, confirm live price, VWAP, opening-range breakout, traded volume and liquidity. Do not chase a gap-up. No live intraday feed is connected.")
 
 if df.empty:
-    st.info("No candidates pass the current quality filters.")
+    st.info("No additional candidates pass the current quality filters.")
     st.stop()
 
 watch = df.copy()
