@@ -54,7 +54,34 @@ for item in PRIORITY_WATCHLIST:
             "trade status": "Wait for live VWAP + opening-range + volume confirmation",
         })
 st.dataframe(pd.DataFrame(priority_rows), hide_index=True, use_container_width=True)
+
+# Make the key trade levels unmistakable on mobile as well as desktop.
+st.subheader("Priority stock levels · daily-scan references")
+def _level_text(value):
+    try:
+        return f"₹{float(value):,.2f}" if pd.notna(value) else "—"
+    except (TypeError, ValueError):
+        return "—"
+
+for item in priority_rows:
+    st.markdown(f"**{item['symbol']} · {item['focus']}**")
+    if item.get("scan status") != "Eligible in today's scan":
+        st.info(f"{item['symbol']}: {item['trade status']}. Entry, stop-loss and targets will appear when a valid setup is available.")
+        continue
+    level_cols = st.columns(6)
+    level_values = [
+        ("Last close", item.get("last daily close")),
+        ("Entry reference", item.get("reference entry")),
+        ("Stop loss", item.get("stop loss")),
+        ("Target 1", item.get("target 1")),
+        ("Target 2", item.get("target 2")),
+        ("Target 3", item.get("target 3")),
+    ]
+    for col, (label, value) in zip(level_cols, level_values):
+        col.metric(label, _level_text(value))
+
 st.warning("These are watchlist candidates, not BUY orders. The shortlist deliberately shows positive-R/R candidates even when they fall below the preferred 1.5R or RSI 75 quality guide; check the quality flags and do not treat a weak setup as actionable. Daily-bar prices are reference levels only. Confirm live price, VWAP, opening-range breakout, traded volume and liquidity during market hours. No live intraday feed is connected.")
+ The shortlist deliberately shows positive-R/R candidates even when they fall below the preferred 1.5R or RSI 75 quality guide; check the quality flags and do not treat a weak setup as actionable. Daily-bar prices are reference levels only. Confirm live price, VWAP, opening-range breakout, traded volume and liquidity during market hours. No live intraday feed is connected.")
 
 if df.empty:
     st.info("No additional candidates pass the current quality filters.")
