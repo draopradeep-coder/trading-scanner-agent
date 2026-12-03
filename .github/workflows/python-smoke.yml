@@ -21,6 +21,8 @@ jobs:
           fetch-depth: 0
       - name: Prepare persistent scanner-state branch
         run: |
+          git config user.name "TraderPrp Scanner"
+          git config user.email "actions@users.noreply.github.com"
           git fetch origin main
           if git ls-remote --exit-code --heads origin scanner-state >/dev/null 2>&1; then
             git fetch origin scanner-state
