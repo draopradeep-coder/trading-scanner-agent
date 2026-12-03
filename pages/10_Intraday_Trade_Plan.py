@@ -80,8 +80,7 @@ for item in priority_rows:
     for col, (label, value) in zip(level_cols, level_values):
         col.metric(label, _level_text(value))
 
-st.warning("These are watchlist candidates, not BUY orders.
- The shortlist deliberately shows positive-R/R candidates even when they fall below the preferred 1.5R or RSI 75 quality guide; check the quality flags and do not treat a weak setup as actionable. Daily-bar prices are reference levels only. Confirm live price, VWAP, opening-range breakout, traded volume and liquidity during market hours. No live intraday feed is connected.")
+st.warning("These are watchlist candidates, not BUY orders. The shortlist deliberately shows positive-R/R candidates even when they fall below the preferred 1.5R or RSI 75 quality guide; check the quality flags and do not treat a weak setup as actionable. Daily-bar prices are reference levels only. Confirm live price, VWAP, opening-range breakout, traded volume and liquidity during market hours. No live intraday feed is connected.")
 
 if df.empty:
     st.info("No additional candidates pass the current quality filters.")
