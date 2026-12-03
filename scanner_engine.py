@@ -168,7 +168,7 @@ def _canonical_key(row):
     return f"{exchange}:{symbol}"
 
 
-def scan_batch(universe, batch_size=200, retry_failed=False, workers=2):
+def scan_batch(universe, batch_size=200, retry_failed=False, workers=2, market_history=None):
     # Normalize and deduplicate the input before fingerprinting or scheduling.
     rows = universe.to_dict("records")
     unique_rows = {}
@@ -235,7 +235,10 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2):
 
     pending = pending[:max(1, int(batch_size))]
 
-    # Bounded concurrency avoids slow sequential batches and limits provider load.
+    # Load exchange-wide official history once per process. Network requests are
+    # made per exchange/date archive, never per stock; worker threads calculate locally.
+    if market_history is None:
+        market_history = _get_official_market_history()
     completed_since_checkpoint = 0
 
     def checkpoint():
@@ -256,7 +259,7 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2):
                 pass
 
     with ThreadPoolExecutor(max_workers=max(1, min(int(workers), 4))) as pool:
-        futures = {pool.submit(_scan_one_status, row): (i, key, row) for i, key, row in pending}
+        futures = {pool.submit(_scan_one_status, row, market_history): (i, key, row) for i, key, row in pending}
         for future in as_completed(futures):
             i, key, row = futures[future]
             try:
@@ -308,7 +311,8 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2):
         "failed": sum(v.get("status") == "failed" for v in records.values()),
         "candidates": len(candidates),
         "pending": max(0, len(set(keys)) - len(records)),
-        "updated": state["updated"]
+        "updated": state["updated"],
+        "data_source": DATA_SOURCE_ID
     }
 
     return candidates, summary, status
