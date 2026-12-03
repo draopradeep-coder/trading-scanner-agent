@@ -172,14 +172,16 @@ def _download_day(session: requests.Session, exchange: str, trade_date: date) ->
 
 
 def load_exchange_history(
-    lookback_calendar_days: int = 180,
-    minimum_sessions: int = 58,
+    lookback_calendar_days: int = 365,
+    minimum_sessions: int = 160,
     today: date | None = None,
 ) -> dict[str, pd.DataFrame]:
     """Return per-stock official daily OHLCV history keyed by EXCHANGE:SYMBOL.
 
-    Downloads exchange-wide daily files and caches them locally. It stops after
-    each exchange has supplied the requested number of trading dates.
+    Downloads exchange-wide daily files and caches them locally. The default
+    loads up to 160 recent trading dates (within a 365-day calendar window),
+    giving thinly traded and recently listed securities more chances to reach
+    the scanner's 55-valid-session indicator requirement.
     """
     end_date = today or datetime.now().date()
     start_date = end_date - timedelta(days=max(lookback_calendar_days, 90))
