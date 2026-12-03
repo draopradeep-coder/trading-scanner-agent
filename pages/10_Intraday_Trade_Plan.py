@@ -6,7 +6,7 @@ from trade_monitor_store import load_saved_trades, save_trade_rows
 
 st.set_page_config(page_title="TraderPrp | Intraday Trade Plan", page_icon="⚡", layout="wide")
 st.title("⚡ Intraday Trade Plan")
-st.caption("Pre-market priorities plus ranked candidates from the latest successful NSE/BSE cash-equity scan.")
+st.caption("Pre-market priorities plus a broad ranked candidate pool. Lower-quality setups are shown with warnings instead of silently disappearing.")
 
 # User-selected priorities are a watchlist, not automatic BUY calls.
 PRIORITY_WATCHLIST = [
@@ -16,7 +16,7 @@ PRIORITY_WATCHLIST = [
 ]
 st.subheader("⭐ Priority Watchlist")
 st.caption("Your selected focus for this session. A stock becomes actionable only after today's scan data and live-market confirmation are available.")
-progress, df, error = load_trade_plan_candidates(200, 40)
+progress, df, error = load_trade_plan_candidates(200, 40, min_rr=0.0, max_rsi=100)
 if error:
     st.dataframe(pd.DataFrame([
         {**item, "scan status": "Awaiting today's verified scan", "trade status": "No entry until confirmed"}
@@ -54,7 +54,7 @@ for item in PRIORITY_WATCHLIST:
             "trade status": "Wait for live VWAP + opening-range + volume confirmation",
         })
 st.dataframe(pd.DataFrame(priority_rows), hide_index=True, use_container_width=True)
-st.warning("These are watchlist priorities, not BUY orders. Daily-bar prices are reference levels only. On the session, confirm live price, VWAP, opening-range breakout, traded volume and liquidity. Do not chase a gap-up. No live intraday feed is connected.")
+st.warning("These are watchlist candidates, not BUY orders. The shortlist deliberately shows positive-R/R candidates even when they fall below the preferred 1.5R or RSI 75 quality guide; check the quality flags and do not treat a weak setup as actionable. Daily-bar prices are reference levels only. Confirm live price, VWAP, opening-range breakout, traded volume and liquidity during market hours. No live intraday feed is connected.")
 
 if df.empty:
     st.info("No additional candidates pass the current quality filters.")
@@ -63,9 +63,9 @@ if df.empty:
 watch = df.copy()
 watch["intraday_priority"] = watch["score"] + watch["breakout20"].astype(int) * 5 + watch["volume_ratio"].clip(0, 3) * 3 + watch["trend_up"].astype(int) * 3
 watch = watch.sort_values(["intraday_priority", "score", "volume_ratio"], ascending=False).head(30).copy()
-watch["Session confirmation"] = "VWAP + opening-range breakout + volume"
+watch["Quality flag"] = watch.apply(lambda r: "Preferred" if r["rr_t1"] >= 1.5 and (pd.isna(r["rsi14"]) or r["rsi14"] <= 75) else "Caution: below 1.5R" if r["rr_t1"] < 1.5 else "Caution: RSI above 75", axis=1)\nwatch["Session confirmation"] = "VWAP + opening-range breakout + volume"
 watch["Invalidation"] = "Below VWAP / failed breakout / weak volume"
-cols = ["symbol", "exchange", "stars", "tier", "score", "price", "entry", "stop_loss", "target1", "target2", "target3", "rsi14", "volume_ratio", "breakout20", "trend_up", "Session confirmation", "Invalidation"]
+cols = ["symbol", "exchange", "stars", "tier", "score", "price", "entry", "stop_loss", "target1", "target2", "target3", "rsi14", "rr_t1", "volume_ratio", "breakout20", "trend_up", "Quality flag", "Session confirmation", "Invalidation"]
 st.subheader("Top provisional intraday watchlist")
 st.dataframe(watch[[c for c in cols if c in watch.columns]], use_container_width=True, hide_index=True)
 
