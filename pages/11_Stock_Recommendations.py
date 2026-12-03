@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 from trade_plan_helpers import load_trade_plan_candidates
 from trade_management import update_trade_status
-from trade_monitor_store import save_trade_rows
+from trade_monitor_store import load_saved_trades, save_trade_rows
 st.set_page_config(page_title="TraderPrp | Stock Recommendations",page_icon="🎯",layout="wide")
 st.title("🎯 Stock Recommendations")
 st.caption("Ranked technical watchlist from successfully analysed stocks · NSE/BSE cash equities")
@@ -32,7 +32,7 @@ if isinstance(warn,list) and warn:st.warning("Cautions: "+" · ".join(warn))
 risk=st.number_input("Max loss ₹",min_value=1.0,value=1000.0,step=100.0);capital=st.number_input("Capital ₹",min_value=1.0,value=25000.0,step=1000.0);rps=float(row.entry-row.stop_loss);qty=max(0,min(int(risk//rps) if rps>0 else 0,int(capital//row.entry) if row.entry>0 else 0))
 a,b,c=st.columns(3);a.metric("Quantity",qty);b.metric("Capital approx",f"₹{qty*row.entry:,.2f}");c.metric("SL risk",f"₹{qty*rps:,.2f}")
 if st.button("Add to Trade Monitor (paper)",type="primary"):
- trades=st.session_state.setdefault("monitor_trades",[])
+ trades=load_saved_trades()
  if not any(t.get("symbol")==pick and t.get("entry")==float(row.entry) for t in trades):
   snap=update_trade_status(float(row.entry),float(row.stop_loss),[float(row.target1),float(row.target2),float(row.target3)],float(row.entry),remaining_qty=qty or 1)
   trades.insert(0,{"symbol":pick,"exchange":row.exchange,"entry":float(row.entry),"stop_loss":float(row.stop_loss),"target1":float(row.target1),"target2":float(row.target2),"target3":float(row.target3),"ltp":float(row.entry),"quantity":qty or 1,"source":"Stock Recommendations",**snap});save_trade_rows(trades);st.success("Added for paper monitoring and saved.")
