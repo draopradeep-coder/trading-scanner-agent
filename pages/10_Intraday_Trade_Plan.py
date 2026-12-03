@@ -63,7 +63,8 @@ if df.empty:
 watch = df.copy()
 watch["intraday_priority"] = watch["score"] + watch["breakout20"].astype(int) * 5 + watch["volume_ratio"].clip(0, 3) * 3 + watch["trend_up"].astype(int) * 3
 watch = watch.sort_values(["intraday_priority", "score", "volume_ratio"], ascending=False).head(30).copy()
-watch["Quality flag"] = watch.apply(lambda r: "Preferred" if r["rr_t1"] >= 1.5 and (pd.isna(r["rsi14"]) or r["rsi14"] <= 75) else "Caution: below 1.5R" if r["rr_t1"] < 1.5 else "Caution: RSI above 75", axis=1)\nwatch["Session confirmation"] = "VWAP + opening-range breakout + volume"
+watch["Quality flag"] = watch.apply(lambda r: "Preferred" if r["rr_t1"] >= 1.5 and (pd.isna(r["rsi14"]) or r["rsi14"] <= 75) else "Caution: below 1.5R" if r["rr_t1"] < 1.5 else "Caution: RSI above 75", axis=1)
+watch["Session confirmation"] = "VWAP + opening-range breakout + volume"
 watch["Invalidation"] = "Below VWAP / failed breakout / weak volume"
 cols = ["symbol", "exchange", "stars", "tier", "score", "price", "entry", "stop_loss", "target1", "target2", "target3", "rsi14", "rr_t1", "volume_ratio", "breakout20", "trend_up", "Quality flag", "Session confirmation", "Invalidation"]
 st.subheader("Top provisional intraday watchlist")
