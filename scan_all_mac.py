@@ -11,6 +11,7 @@ from collections import Counter
 
 from universe import load_full_universe
 from scanner_engine import scan_batch, load_progress
+from exchange_bhavcopy import load_exchange_history
 
 
 def report(summary, label):
@@ -87,6 +88,16 @@ def main():
     for warning in warnings:
         print("Universe note:", warning, flush=True)
 
+    print("Downloading official NSE and BSE daily bhavcopy history (exchange-wide files, not per-stock requests)...", flush=True)
+    market_history = load_exchange_history()
+    nse_count = sum(key.startswith("NSE:") for key in market_history)
+    bse_count = sum(key.startswith("BSE:") for key in market_history)
+    print(
+        f"Official price history ready: {nse_count:,} NSE symbols and {bse_count:,} BSE scrips. "
+        "No Yahoo Finance price requests are used by this scanner.",
+        flush=True,
+    )
+
     previous_processed = -1
     while True:
         _, summary, _ = scan_batch(
@@ -94,6 +105,7 @@ def main():
             batch_size=args.batch_size,
             retry_failed=False,
             workers=args.workers,
+            market_history=market_history,
         )
         report(summary, "Initial pass")
         processed = int(summary.get("processed", 0))
