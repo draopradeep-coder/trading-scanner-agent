@@ -16,14 +16,14 @@ def test_scan_batch_deduplicates_normalized_universe_and_counts_pending():
         {"exchange": "BSE", "symbol": "XYZ.BO"},
     ])
     outcomes = []
-    def fake_scan(row):
+    def fake_scan(row, market_history):
         outcomes.append(row["symbol"])
         return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50, "volume_ratio": 1.0}, "candidate": True}
 
     with tempfile.TemporaryDirectory() as tmp:
         state_file = tmp + "/progress.json"
         with patch.object(se, "STATE_FILE", state_file), patch.object(se, "_scan_one_status", fake_scan):
-            candidates, summary, status = se.scan_batch(universe, batch_size=1000, workers=2)
+            candidates, summary, status = se.scan_batch(universe, batch_size=1000, workers=2, market_history={})
             assert len(outcomes) == 2
             assert summary["requested"] == 2
             assert summary["analyzed"] == 2
@@ -38,17 +38,17 @@ def test_retry_failed_only_retries_failed_records():
     ])
     with tempfile.TemporaryDirectory() as tmp:
         state_file = tmp + "/progress.json"
-        def fake_scan(row):
+        def fake_scan(row, market_history):
             return {"status": "failed", "reason": "temporary"}
         with patch.object(se, "STATE_FILE", state_file), patch.object(se, "_scan_one_status", fake_scan):
-            _, first, _ = se.scan_batch(universe, batch_size=1000, workers=1)
+            _, first, _ = se.scan_batch(universe, batch_size=1000, workers=1, market_history={})
             assert first["failed"] == 2
             calls = []
-            def retry_scan(row):
+            def retry_scan(row, market_history):
                 calls.append(row["symbol"])
                 return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50, "volume_ratio": 1.0}, "candidate": True}
             with patch.object(se, "_scan_one_status", retry_scan):
-                candidates, summary, status = se.scan_batch(universe, batch_size=1000, retry_failed=True, workers=1)
+                candidates, summary, status = se.scan_batch(universe, batch_size=1000, retry_failed=True, workers=1, market_history={})
             assert set(calls) == {"ABC", "DEF"}
             assert summary["analyzed"] == 2
             assert summary["failed"] == 0
@@ -60,7 +60,7 @@ def test_retry_failed_queue_drains_over_multiple_batches():
     universe = pd.DataFrame([{"exchange": "NSE", "symbol": f"S{i}"} for i in range(1005)])
     with tempfile.TemporaryDirectory() as tmp:
         state_file = tmp + "/progress.json"
-        def initial_fail(row):
+        def initial_fail(row, market_history):
             return {"status": "failed", "reason": "temporary"}
         with patch.object(se, "STATE_FILE", state_file), patch.object(se, "_scan_one_status", initial_fail):
             _, first, _ = se.scan_batch(universe, batch_size=1000, workers=1)
@@ -69,7 +69,7 @@ def test_retry_failed_queue_drains_over_multiple_batches():
             _, second, _ = se.scan_batch(universe, batch_size=1000, workers=1)
             assert second["failed"] == 1005
         retry_calls = []
-        def retry_success(row):
+        def retry_success(row, market_history):
             retry_calls.append(row["symbol"])
             return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50, "volume_ratio": 1.0}, "candidate": True}
         with patch.object(se, "STATE_FILE", state_file), patch.object(se, "_scan_one_status", retry_success):
@@ -85,11 +85,11 @@ def test_failed_rows_are_not_mixed_into_normal_unscanned_batch():
     scanned = []
     with tempfile.TemporaryDirectory() as tmp:
         state_file = tmp + "/progress.json"
-        def first_batch(row):
+        def first_batch(row, market_history):
             scanned.append(row["symbol"])
             return {"status": "failed", "reason": "provider error"}
         with patch.object(se, "STATE_FILE", state_file), patch.object(se, "_scan_one_status", first_batch):
-            _, first, _ = se.scan_batch(universe, batch_size=2, workers=1)
+            _, first, _ = se.scan_batch(universe, batch_size=2, workers=1, market_history={})
             assert first["processed"] == 2 and first["pending"] == 2
             scanned.clear()
             _, second, _ = se.scan_batch(universe, batch_size=2, workers=1)
