@@ -11,24 +11,31 @@ OFFICIAL_SOURCE = "NSE+BSE official UDiFF bhavcopy"
 
 
 def _load_verified_checkpoint():
-    """Fallback for ephemeral Streamlit Cloud instances when scanner_engine has no local state."""
+    """Load compact durable NSE snapshot before falling back to the full checkpoint."""
     progress = load_progress()
     if progress and isinstance(progress.get("records"), dict) and progress.get("data_source") == OFFICIAL_SOURCE:
         return progress
     try:
-        response = requests.get(REMOTE_STATE_URL, timeout=(5, 15))
+        compact_url = REMOTE_STATE_URL.replace("scanner_progress.json", "scanner_snapshot.json")
+        response = requests.get(compact_url, timeout=(5, 30))
         response.raise_for_status()
         remote = response.json()
-        if not isinstance(remote, dict) or not isinstance(remote.get("records"), dict):
-            return progress
-        if remote.get("data_source") != OFFICIAL_SOURCE:
-            return progress
-        if not remote.get("scan_date"):
-            return progress
-        return remote
+        rows = remote.get("records") if isinstance(remote, dict) else None
+        if remote.get("data_source") == OFFICIAL_SOURCE and isinstance(rows, list) and remote.get("scan_date"):
+            remote["records"] = {f"{item.get('exchange', '')}:{item.get('symbol', '')}": item for item in rows if isinstance(item, dict)}
+            remote["snapshot_only"] = True
+            return remote
     except (requests.RequestException, ValueError, TypeError):
-        return progress
-
+        pass
+    try:
+        response = requests.get(REMOTE_STATE_URL, timeout=(10, 60))
+        response.raise_for_status()
+        remote = response.json()
+        if isinstance(remote, dict) and isinstance(remote.get("records"), dict) and remote.get("data_source") == OFFICIAL_SOURCE:
+            return remote
+    except (requests.RequestException, ValueError, TypeError):
+        pass
+    return progress
 
 def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
     progress = _load_verified_checkpoint()
