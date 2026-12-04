@@ -17,6 +17,7 @@ from scanner_engine import scan_batch, load_progress
 BATCH_SIZE = 1000
 WORKERS = 4
 STATE_PATH = Path("scanner_progress.json")
+SNAPSHOT_PATH = Path("scanner_snapshot.json")
 
 
 def persist_checkpoint():
@@ -26,8 +27,16 @@ def persist_checkpoint():
     def git(*args, check=True):
         return subprocess.run(["git", *args], check=check, text=True, capture_output=True)
 
+    # Keep the Cloud-facing NSE feed compact instead of downloading the full universe.
+    state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+    records = state.get("records", {})
+    nse_rows = [item for item in records.values() if item.get("status") == "analyzed" and item.get("exchange") == "NSE" and isinstance(item.get("result"), dict)]
+    nse_rows.sort(key=lambda item: (float(item["result"].get("score", 0) or 0), float(item["result"].get("volume_ratio", 0) or 0)), reverse=True)
+    snapshot = {"scan_date": state.get("scan_date"), "updated": state.get("updated"), "data_source": state.get("data_source"), "universe_total": state.get("universe_total"), "records": nse_rows[:1500]}
+    SNAPSHOT_PATH.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
+
     def commit_state():
-        git("add", str(STATE_PATH))
+        git("add", str(STATE_PATH), str(SNAPSHOT_PATH))
         changed = git("diff", "--cached", "--quiet", check=False).returncode == 1
         if changed:
             git("-c", "user.name=TraderPrp Scanner",
