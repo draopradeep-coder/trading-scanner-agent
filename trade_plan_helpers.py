@@ -3,6 +3,31 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 import pandas as pd
 from scanner_engine import load_progress
+import json
+import requests
+
+REMOTE_STATE_URL = "https://raw.githubusercontent.com/draopradeep-coder/trading-scanner-agent/scanner-state/scanner_progress.json"
+OFFICIAL_SOURCE = "NSE+BSE official UDiFF bhavcopy"
+
+
+def _load_verified_checkpoint():
+    """Fallback for ephemeral Streamlit Cloud instances when scanner_engine has no local state."""
+    progress = _load_verified_checkpoint()
+    if progress and isinstance(progress.get("records"), dict) and progress.get("data_source") == OFFICIAL_SOURCE:
+        return progress
+    try:
+        response = requests.get(REMOTE_STATE_URL, timeout=(5, 15))
+        response.raise_for_status()
+        remote = response.json()
+        if not isinstance(remote, dict) or not isinstance(remote.get("records"), dict):
+            return progress
+        if remote.get("data_source") != OFFICIAL_SOURCE:
+            return progress
+        if not remote.get("scan_date"):
+            return progress
+        return remote
+    except (requests.RequestException, ValueError, TypeError):
+        return progress
 
 
 def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
