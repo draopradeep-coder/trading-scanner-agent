@@ -1,5 +1,5 @@
 """Shared daily scanner candidate loader with conservative quality filters."""
-from datetime import datetime
+from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
 import pandas as pd
 from scanner_engine import load_progress
@@ -10,23 +10,53 @@ REMOTE_STATE_URL = "https://raw.githubusercontent.com/draopradeep-coder/trading-
 OFFICIAL_SOURCE = "NSE+BSE official UDiFF bhavcopy"
 
 
+def _as_date(value):
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except (TypeError, ValueError):
+        return None
+
+
 def _load_verified_checkpoint():
-    """Load compact durable NSE snapshot before falling back to the full checkpoint."""
+    """Prefer the newest verified remote snapshot; retain the full checkpoint as fallback."""
     progress = load_progress()
-    if progress and isinstance(progress.get("records"), dict) and progress.get("data_source") == OFFICIAL_SOURCE:
-        return progress
+    compact = None
     try:
         compact_url = REMOTE_STATE_URL.replace("scanner_progress.json", "scanner_snapshot.json")
         response = requests.get(compact_url, timeout=(5, 30))
         response.raise_for_status()
         remote = response.json()
         rows = remote.get("records") if isinstance(remote, dict) else None
-        if isinstance(remote, dict) and remote.get("data_source") == OFFICIAL_SOURCE and isinstance(rows, list) and remote.get("scan_date"):
-            remote["records"] = {f"{item.get('exchange', '')}:{item.get('symbol', '')}": item for item in rows if isinstance(item, dict)}
-            remote["snapshot_only"] = True
-            return remote
+        if (
+            isinstance(remote, dict)
+            and remote.get("data_source") == OFFICIAL_SOURCE
+            and isinstance(rows, list)
+            and remote.get("scan_date")
+        ):
+            compact = dict(remote)
+            compact["records"] = {
+                f"{item.get('exchange', '')}:{item.get('symbol', '')}": item
+                for item in rows if isinstance(item, dict)
+            }
+            compact["snapshot_only"] = True
     except (requests.RequestException, ValueError, TypeError):
         pass
+
+    if compact:
+        if not (progress and isinstance(progress.get("records"), dict)
+                and progress.get("data_source") == OFFICIAL_SOURCE):
+            return compact
+        progress_date = _as_date(progress.get("scan_date"))
+        compact_date = _as_date(compact.get("scan_date"))
+        if compact_date and (not progress_date or compact_date > progress_date):
+            return compact
+        if compact_date == progress_date:
+            if str(compact.get("updated", "")) > str(progress.get("updated", "")):
+                return compact
+        return progress
+
+    if progress and isinstance(progress.get("records"), dict) and progress.get("data_source") == OFFICIAL_SOURCE:
+        return progress
     try:
         response = requests.get(REMOTE_STATE_URL, timeout=(10, 60))
         response.raise_for_status()
@@ -37,15 +67,39 @@ def _load_verified_checkpoint():
         pass
     return progress
 
+
+def _is_latest_completed_session(scan_date, today):
+    """Allow Friday's close for the weekend and Monday pre-market, but not stale weekday data."""
+    scanned = _as_date(scan_date)
+    if not scanned:
+        return False
+    if scanned == today:
+        return True
+    if today.weekday() == 5:  # Saturday: Friday is the latest regular session.
+        return scanned == today - timedelta(days=1)
+    if today.weekday() == 6:  # Sunday: Friday remains the latest regular session.
+        return scanned == today - timedelta(days=2)
+    if today.weekday() == 0:  # Monday pre-market: Friday is the latest regular session.
+        return scanned == today - timedelta(days=3)
+    return scanned == today - timedelta(days=1)
+
+
 def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
     progress = _load_verified_checkpoint()
     if not progress or not progress.get("records"):
-        return None, None, "No saved scanner results found. Run Automatic Scanner first."
-    today = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+        return None, None, "No verified official exchange scanner snapshot is available yet."
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
     scan_date = progress.get("scan_date")
-    if scan_date != today:
-        return progress, None, f"Scanner snapshot is dated {scan_date or 'unknown'}, not today ({today}). Run today's scan to avoid stale plans."
-    rows = [rec.get("result") for rec in progress["records"].values() if rec.get("status") == "analyzed" and isinstance(rec.get("result"), dict)]
+    if not _is_latest_completed_session(scan_date, today):
+        return progress, None, (
+            f"Latest saved scan is {scan_date or 'unknown'}; it is not the latest completed "
+            f"trading session for {today.isoformat()}. Refresh the official scanner data."
+        )
+    rows = [
+        rec.get("result") for rec in progress["records"].values()
+        if isinstance(rec, dict) and rec.get("status") == "analyzed"
+        and isinstance(rec.get("result"), dict)
+    ]
     if not rows:
         return progress, None, "No successful analysis records are available yet."
     df = pd.DataFrame(rows)
