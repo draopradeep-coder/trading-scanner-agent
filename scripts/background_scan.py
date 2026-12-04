@@ -1,4 +1,5 @@
 """GitHub Actions background runner for the NSE/BSE scanner."""
+import json
 import subprocess
 import sys
 from pathlib import Path
