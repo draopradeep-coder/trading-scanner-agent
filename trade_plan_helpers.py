@@ -31,7 +31,7 @@ def _load_verified_checkpoint():
 
 
 def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
-    progress = load_progress()
+    progress = _load_verified_checkpoint()
     if not progress or not progress.get("records"):
         return None, None, "No saved scanner results found. Run Automatic Scanner first."
     today = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
