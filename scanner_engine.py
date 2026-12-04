@@ -186,10 +186,6 @@ def _scan_one_status(row, market_history):
         return {"status": "failed", "reason": str(exc)[:180]}
 
 def load_progress(include_legacy=False):
-    # A deliberate reset must not silently reload the durable remote checkpoint.
-    if os.path.exists(REMOTE_CLEAR_MARKER):
-        return None
-
     local_state = None
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as handle:
@@ -203,6 +199,18 @@ def load_progress(include_legacy=False):
     # publishes its durable checkpoint. Always compare both copies so an empty
     # or older ephemeral file cannot hide a newer GitHub scanner snapshot.
     remote_state = _load_remote_progress()
+    # Suppress only checkpoints that predate an explicit reset. Old marker files
+    # containing the legacy word "cleared" must not block Cloud forever.
+    cleared_at = ""
+    try:
+        with open(REMOTE_CLEAR_MARKER, "r", encoding="utf-8") as marker:
+            cleared_at = marker.read().strip()
+    except OSError:
+        pass
+    if remote_state and remote_state.get("data_source") == DATA_SOURCE_ID:
+        remote_updated = str(remote_state.get("updated", ""))
+        if cleared_at and cleared_at != "cleared" and remote_updated <= cleared_at:
+            remote_state = None
     if remote_state and remote_state.get("data_source") == DATA_SOURCE_ID:
         if local_state is None:
             return remote_state
@@ -227,9 +235,9 @@ def clear_progress():
         os.remove(STATE_FILE)
     except FileNotFoundError:
         pass
-    # Prevent load_progress() from restoring the remote copy after an explicit reset.
+    # Hide checkpoints that existed at reset time, but allow later fresh scans.
     with open(REMOTE_CLEAR_MARKER, "w", encoding="utf-8") as marker:
-        marker.write("cleared")
+        marker.write(datetime.now(ZoneInfo("Asia/Kolkata")).isoformat())
 
 
 def _canonical_key(row):
