@@ -12,7 +12,7 @@ OFFICIAL_SOURCE = "NSE+BSE official UDiFF bhavcopy"
 
 def _load_verified_checkpoint():
     """Fallback for ephemeral Streamlit Cloud instances when scanner_engine has no local state."""
-    progress = _load_verified_checkpoint()
+    progress = load_progress()
     if progress and isinstance(progress.get("records"), dict) and progress.get("data_source") == OFFICIAL_SOURCE:
         return progress
     try:
