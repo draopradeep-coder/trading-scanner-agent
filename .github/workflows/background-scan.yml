@@ -2,6 +2,14 @@ name: TraderPrp Background Full Scan
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/background_scan.py'
+      - 'scanner_engine.py'
+      - 'exchange_bhavcopy.py'
+      - 'universe.py'
+      - '.github/workflows/background-scan.yml'
 
 permissions:
   contents: write
