@@ -21,20 +21,58 @@ STATE_PATH = Path("scanner_progress.json")
 def persist_checkpoint():
     if not STATE_PATH.exists():
         raise RuntimeError("Scanner checkpoint file was not created.")
-    subprocess.run(["git", "add", str(STATE_PATH)], check=True)
-    changed = subprocess.run(
-        ["git", "diff", "--cached", "--quiet"],
-        check=False,
-    ).returncode == 1
-    if not changed:
-        return
-    subprocess.run(
-        ["git", "-c", "user.name=TraderPrp Scanner",
-         "-c", "user.email=actions@users.noreply.github.com",
-         "commit", "-m", "chore(scanner): save background scan checkpoint"],
-        check=True,
-    )
-    subprocess.run(["git", "push", "origin", "HEAD:refs/heads/scanner-state"], check=True)
+
+    def git(*args, check=True):
+        return subprocess.run(["git", *args], check=check, text=True, capture_output=True)
+
+    def commit_state():
+        git("add", str(STATE_PATH))
+        changed = git("diff", "--cached", "--quiet", check=False).returncode == 1
+        if changed:
+            git("-c", "user.name=TraderPrp Scanner",
+                "-c", "user.email=actions@users.noreply.github.com",
+                "commit", "-m", "chore(scanner): save background scan checkpoint")
+
+    commit_state()
+    for attempt in range(1, 6):
+        pushed = git("push", "origin", "HEAD:refs/heads/scanner-state", check=False)
+        if pushed.returncode == 0:
+            return
+        if attempt == 5:
+            raise RuntimeError("Could not publish scanner checkpoint after 5 attempts: " + pushed.stderr[-1200:])
+
+        # Another writer advanced scanner-state. Fetch it, merge records by
+        # canonical exchange:symbol key, then create a new commit on its tip.
+        git("fetch", "origin", "scanner-state")
+        local_state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+        remote_text = subprocess.check_output(
+            ["git", "show", "origin/scanner-state:scanner_progress.json"], text=True
+        )
+        remote_state = json.loads(remote_text)
+        local_records = local_state.get("records", {})
+        remote_records = remote_state.get("records", {})
+        merged = dict(remote_records)
+        for key, local_record in local_records.items():
+            remote_record = merged.get(key)
+            if remote_record is None:
+                merged[key] = local_record
+                continue
+            local_status = local_record.get("status")
+            remote_status = remote_record.get("status")
+            if local_status == "analyzed" and remote_status != "analyzed":
+                merged[key] = local_record
+            elif local_status == remote_status and int(local_record.get("retry_count", 0)) > int(remote_record.get("retry_count", 0)):
+                merged[key] = local_record
+
+        combined = dict(remote_state)
+        combined.update({k: v for k, v in local_state.items() if k not in ("records", "updated")})
+        combined["records"] = merged
+        combined["updated"] = local_state.get("updated") or remote_state.get("updated")
+        STATE_PATH.write_text(json.dumps(combined, ensure_ascii=False), encoding="utf-8")
+        git("reset", "--hard", "origin/scanner-state")
+        # reset restores the remote checkpoint; write the merged checkpoint again.
+        STATE_PATH.write_text(json.dumps(combined, ensure_ascii=False), encoding="utf-8")
+        commit_state()
 
 
 def main():
