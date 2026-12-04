@@ -1,0 +1,27 @@
+from datetime import date
+
+from trade_plan_helpers import _is_latest_completed_session
+
+
+def test_friday_scan_is_valid_on_saturday():
+    assert _is_latest_completed_session("2026-12-04", date(2026, 12, 5))
+
+
+def test_friday_scan_is_valid_on_sunday():
+    assert _is_latest_completed_session("2026-12-04", date(2026, 12, 6))
+
+
+def test_friday_scan_is_valid_on_monday_pre_market():
+    assert _is_latest_completed_session("2026-12-04", date(2026, 12, 7))
+
+
+def test_previous_session_is_valid_on_tuesday():
+    assert _is_latest_completed_session("2026-12-07", date(2026, 12, 8))
+
+
+def test_two_sessions_old_data_is_rejected_on_weekday():
+    assert not _is_latest_completed_session("2026-12-04", date(2026, 12, 8))
+
+
+def test_future_scan_date_is_rejected():
+    assert not _is_latest_completed_session("2026-12-08", date(2026, 12, 7))
