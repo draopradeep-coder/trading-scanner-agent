@@ -189,16 +189,37 @@ def load_progress(include_legacy=False):
     # A deliberate reset must not silently reload the durable remote checkpoint.
     if os.path.exists(REMOTE_CLEAR_MARKER):
         return None
+
+    local_state = None
     try:
-        with open(STATE_FILE, "r", encoding="utf-8") as f:
-            state = json.load(f)
-        if include_legacy or state.get("data_source") == DATA_SOURCE_ID:
-            return state
+        with open(STATE_FILE, "r", encoding="utf-8") as handle:
+            candidate = json.load(handle)
+        if include_legacy or candidate.get("data_source") == DATA_SOURCE_ID:
+            local_state = candidate
     except (OSError, ValueError, TypeError):
         pass
-    # Streamlit Community Cloud has ephemeral local storage. Fall back to the
-    # scanner-state branch so recommendations and trade plans see the same scan.
-    return _load_remote_progress()
+
+    # Cloud pages may create an empty local state before the background worker
+    # publishes its durable checkpoint. Always compare both copies so an empty
+    # or older ephemeral file cannot hide a newer GitHub scanner snapshot.
+    remote_state = _load_remote_progress()
+    if remote_state and remote_state.get("data_source") == DATA_SOURCE_ID:
+        if local_state is None:
+            return remote_state
+        local_key = (
+            str(local_state.get("scan_date", "")),
+            str(local_state.get("updated", "")),
+            len(local_state.get("records", {})),
+        )
+        remote_key = (
+            str(remote_state.get("scan_date", "")),
+            str(remote_state.get("updated", "")),
+            len(remote_state.get("records", {})),
+        )
+        if remote_key > local_key:
+            return remote_state
+
+    return local_state
 
 
 def clear_progress():
