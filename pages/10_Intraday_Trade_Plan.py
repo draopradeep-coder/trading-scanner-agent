@@ -6,7 +6,7 @@ from trade_monitor_store import load_saved_trades, save_trade_rows
 
 st.set_page_config(page_title="TraderPrp | Intraday Trade Plan", page_icon="⚡", layout="wide")
 st.title("⚡ Intraday Trade Plan")
-st.caption("Automatically ranked NSE cash-equity candidates from the latest official exchange scan. Daily-bar references are not live intraday triggers.")
+st.caption("Automatically ranked NSE cash-equity candidates from the latest completed official exchange scan, prepared for the next trading session. Daily-bar references are not live intraday triggers.")
 
 progress, df, error = load_trade_plan_candidates(500, 40, min_rr=0.0, max_rsi=100)
 if error:
@@ -47,14 +47,14 @@ nse = nse[nse["price"] > 0].sort_values(
     ["intraday_priority", "score", "volume_ratio"], ascending=False
 ).head(30).copy()
 
-st.subheader("🏆 Today's automatically ranked intraday candidates")
-st.caption("Ranked from today's scan; not a fixed/manual watchlist. Prefer 'Preferred' rows, then confirm live VWAP, opening-range breakout, volume and liquidity on the next trading session.")
+st.subheader("🏆 Next-session automatically ranked intraday candidates")
+st.caption("Ranked dynamically from the latest completed exchange scan; not a fixed/manual watchlist. Prefer 'Preferred' rows, then confirm live VWAP, opening-range breakout, volume and liquidity on the next trading session.")
 if nse.empty:
     st.warning("Today's scan has no NSE candidates for the intraday shortlist.")
     st.stop()
 
 display_cols = ["symbol", "stars", "tier", "score", "price", "volume_ratio", "rsi14", "entry", "stop_loss", "target1", "target2", "target3", "risk_pct", "Quality"]
-st.dataframe(nse[[c for c in display_cols if c in nse.columns]], use_container_width=True, hide_index=True)
+st.dataframe(nse[[c for c in display_cols if c in nse.columns]], width="stretch", hide_index=True)
 
 st.subheader("Inspect a candidate")
 pick = st.selectbox("NSE stock", nse.symbol.astype(str).tolist())
