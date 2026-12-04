@@ -97,8 +97,11 @@ def _scan_one_status(row, market_history):
 
         selected = (["Date"] if "Date" in df.columns else []) + ["Open", "High", "Low", "Close", "Volume"]
         clean = df.loc[:, selected].copy()
+        if "Date" in clean.columns:
+            clean["Date"] = pd.to_datetime(clean["Date"], errors="coerce")
         for field in clean.columns:
-            clean[field] = pd.to_numeric(clean[field], errors="coerce")
+            if field != "Date":
+                clean[field] = pd.to_numeric(clean[field], errors="coerce")
         clean = clean.replace([np.inf, -np.inf], np.nan).dropna(subset=list(clean.columns))
         clean = clean[
             (clean["Close"] > 0) & (clean["High"] > 0)
@@ -106,8 +109,8 @@ def _scan_one_status(row, market_history):
         ]
         if "Date" in clean.columns:
             clean = clean.sort_values("Date")
-        if len(clean) < 55:
-            return {"status": "failed", "reason": f"Insufficient official daily history: {len(clean)} valid sessions; 55 required"}
+        if len(clean) < 50:
+            return {"status": "failed", "reason": f"Insufficient official daily history: {len(clean)} valid sessions; 50 required"}
 
         close, high, low, volume = [clean[col].astype(float) for col in ("Close", "High", "Low", "Volume")]
         price = float(close.iloc[-1])
@@ -174,7 +177,7 @@ def _scan_one_status(row, market_history):
             "target2": round(entry + 2 * risk, 2), "target3": round(entry + 3 * risk, 2),
             "setup": "Swing / momentum (official exchange daily data)",
             "data_source": DATA_SOURCE_ID,
-            "data_date": str(clean["Date"].max()) if "Date" in clean.columns else "",
+            "data_date": clean["Date"].max().strftime("%Y-%m-%d") if "Date" in clean.columns else "",
             "quality_warnings": quality_warnings, "extension_pct": round(extension_pct, 2),
             "atr_above_sma20": round(atr_above_sma20, 2), "risk_pct": round(risk_pct, 2)
         }
