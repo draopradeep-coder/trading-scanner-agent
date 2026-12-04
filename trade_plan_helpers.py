@@ -21,7 +21,7 @@ def _load_verified_checkpoint():
         response.raise_for_status()
         remote = response.json()
         rows = remote.get("records") if isinstance(remote, dict) else None
-        if remote.get("data_source") == OFFICIAL_SOURCE and isinstance(rows, list) and remote.get("scan_date"):
+        if isinstance(remote, dict) and remote.get("data_source") == OFFICIAL_SOURCE and isinstance(rows, list) and remote.get("scan_date"):
             remote["records"] = {f"{item.get('exchange', '')}:{item.get('symbol', '')}": item for item in rows if isinstance(item, dict)}
             remote["snapshot_only"] = True
             return remote
