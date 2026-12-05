@@ -39,3 +39,10 @@ def test_parse_protocol_error():
 def test_only_official_nse_endpoints_are_configured():
     assert SERVERS["bhavcopy"]["url"] == "https://mcp.nseindia.in/bhavcopy/cm/mcp"
     assert SERVERS["cmmkt"]["url"] == "https://mcp.nseindia.in/cmmkt/mcp"
+
+def test_sdk_streamable_http_client_imports():
+    from mcp import ClientSession
+    from mcp.client.streamable_http import streamable_http_client
+
+    assert ClientSession is not None
+    assert callable(streamable_http_client)
