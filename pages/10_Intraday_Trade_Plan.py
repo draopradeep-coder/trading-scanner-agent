@@ -37,104 +37,110 @@ nse["price"] = pd.to_numeric(nse.get("price"), errors="coerce").fillna(0)
 nse["intraday_priority"] = nse["score"] + nse["volume_ratio"].clip(0, 5) * 3
 nse = nse[nse["price"] > 0].sort_values("intraday_priority", ascending=False).drop_duplicates("symbol").head(MAX_SYMBOLS)
 
-now = pd.Timestamp.now(tz=IST)
-market_open = now.weekday() < 5 and time(9, 15) <= now.time() <= time(15, 30)
-left, right = st.columns([3, 1])
-left.metric("Market session", "OPEN" if market_open else "CLOSED / OUTSIDE HOURS")
-right.metric("Live freshness limit", f"{MAX_LIVE_AGE_MINUTES} min")
-st.warning(
-    "Data source: Yahoo Finance public chart endpoint (unofficial). It may be delayed, rate-limited or unavailable; "
-    "it is not an exchange-direct feed and is not guaranteed real-time. Only candles no more than 5 minutes old "
-    "can produce a LONG SETUP. Verify prices independently before any decision."
-)
-st.caption(f"Current app time: {now.strftime('%d %b %Y, %H:%M:%S IST')} · Daily scan date: {progress.get('scan_date', 'unknown')} · Live symbols checked: up to {len(nse)}")
-
-refresh = st.button("↻ Refresh live intraday suggestions", type="primary", width="stretch")
-if refresh:
-    cached_intraday.clear()
-
-if nse.empty:
-    st.info("No NSE candidates are available from the latest valid scan.")
-    st.stop()
-
-if not market_open:
-    st.info("The NSE cash market is currently closed. The page will not turn old candles into live trade suggestions. Reopen this page during market hours and refresh.")
-    st.stop()
-
-rows = []
-failures = []
-with st.spinner(f"Checking live 1-minute candles for {len(nse)} NSE candidates..."):
-    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
-        futures = {pool.submit(cached_intraday, str(row.symbol)): str(row.symbol) for row in nse.itertuples()}
-        for future in concurrent.futures.as_completed(futures):
-            symbol = futures[future]
-            try:
-                bars, meta = future.result()
-                result = evaluate_live_setup(bars, pd.Timestamp.now(tz=IST))
-                result["symbol"] = symbol
-                result["feed_time"] = meta.get("last_bar_time")
-                result["source"] = meta.get("provider")
-                rows.append(result)
-            except Exception as exc:
-                failures.append({"symbol": symbol, "reason": str(exc)})
-
-results = pd.DataFrame(rows)
-if results.empty:
-    st.error("The public intraday feed did not return usable data for any candidate.")
+@st.fragment(run_every="60s")
+def render_live_suggestions():
+    now = pd.Timestamp.now(tz=IST)
+    market_open = now.weekday() < 5 and time(9, 15) <= now.time() <= time(15, 30)
+    left, right = st.columns([3, 1])
+    left.metric("Market session", "OPEN" if market_open else "CLOSED / OUTSIDE HOURS")
+    right.metric("Live freshness limit", f"{MAX_LIVE_AGE_MINUTES} min")
+    st.warning(
+        "Data source: Yahoo Finance public chart endpoint (unofficial). It may be delayed, rate-limited or unavailable; "
+        "it is not an exchange-direct feed and is not guaranteed real-time. Only candles no more than 5 minutes old "
+        "can produce a LONG SETUP. Verify prices independently before any decision."
+    )
+    st.caption("Live results auto-refresh every 60 seconds while this page is open.")
+    st.caption(f"Current app time: {now.strftime('%d %b %Y, %H:%M:%S IST')} · Daily scan date: {progress.get('scan_date', 'unknown')} · Live symbols checked: up to {len(nse)}")
+    
+    refresh = st.button("↻ Refresh live intraday suggestions", type="primary", width="stretch")
+    if refresh:
+        cached_intraday.clear()
+    
+    if nse.empty:
+        st.info("No NSE candidates are available from the latest valid scan.")
+        st.stop()
+    
+    if not market_open:
+        st.info("The NSE cash market is currently closed. The page will not turn old candles into live trade suggestions. Reopen this page during market hours and refresh.")
+        st.stop()
+    
+    rows = []
+    failures = []
+    with st.spinner(f"Checking live 1-minute candles for {len(nse)} NSE candidates..."):
+        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+            futures = {pool.submit(cached_intraday, str(row.symbol)): str(row.symbol) for row in nse.itertuples()}
+            for future in concurrent.futures.as_completed(futures):
+                symbol = futures[future]
+                try:
+                    bars, meta = future.result()
+                    result = evaluate_live_setup(bars, pd.Timestamp.now(tz=IST))
+                    result["symbol"] = symbol
+                    result["feed_time"] = meta.get("last_bar_time")
+                    result["source"] = meta.get("provider")
+                    rows.append(result)
+                except Exception as exc:
+                    failures.append({"symbol": symbol, "reason": str(exc)})
+    
+    results = pd.DataFrame(rows)
+    if results.empty:
+        st.error("The public intraday feed did not return usable data for any candidate.")
+        if failures:
+            st.dataframe(pd.DataFrame(failures), width="stretch", hide_index=True)
+        st.stop()
+    
+    status_order = {"LONG SETUP": 0, "WATCH": 1, "WAIT": 2, "STALE": 3, "NO LIVE DATA": 4, "NO DATA": 5}
+    results["_order"] = results.status.map(status_order).fillna(9)
+    results = results.sort_values(["_order", "score", "volume_ratio"], ascending=[True, False, False]).drop(columns="_order")
+    setups = results[results.status.eq("LONG SETUP")]
+    
+    st.subheader("Live strategy shortlist")
+    if setups.empty:
+        st.info("No stock currently meets every entry condition. This is intentional: the scanner will show WATCH rather than force a trade.")
+    else:
+        st.success(f"{len(setups)} candidate(s) currently pass the live strategy checks. These are research signals, not orders.")
+    
+    columns = ["symbol", "status", "score", "price", "vwap", "opening_high", "volume_ratio", "entry", "stop_loss", "target1", "target2", "target3", "age_min", "feed_time", "reason"]
+    st.dataframe(results[[column for column in columns if column in results.columns]], width="stretch", hide_index=True)
+    
+    st.subheader("Strategy rules")
+    st.markdown(
+        "- **VWAP:** price must be above session VWAP.\n"
+        "- **Opening range:** wait for the first 15 minutes; price must break above its high.\n"
+        "- **Trend:** EMA 9 must be above EMA 20.\n"
+        "- **Volume:** latest completed 1-minute volume must be at least 1.5× the prior 20-bar average.\n"
+        "- **Risk:** ATR-based stop with 1R / 2R / 3R reference targets. No short-selling signals."
+    )
+    
+    if not setups.empty:
+        pick = st.selectbox("Select a confirmed paper-trade candidate", setups.symbol.tolist())
+        selected = setups[setups.symbol.eq(pick)].iloc[0]
+        a, b, c, d, e = st.columns(5)
+        a.metric("Entry reference", f"₹{selected.entry:,.2f}")
+        b.metric("Stop loss", f"₹{selected.stop_loss:,.2f}")
+        c.metric("Target 1", f"₹{selected.target1:,.2f}")
+        d.metric("Target 2", f"₹{selected.target2:,.2f}")
+        e.metric("Target 3", f"₹{selected.target3:,.2f}")
+        if st.button("Add selected setup to Trade Monitor (paper only)"):
+            trades = load_saved_trades()
+            entry = float(selected.entry)
+            if any(t.get("symbol") == pick and t.get("exchange") == "NSE" and float(t.get("entry", 0)) == entry for t in trades):
+                st.info("This exact entry is already in the Trade Monitor.")
+            else:
+                snap = update_trade_status(entry, float(selected.stop_loss), [float(selected.target1), float(selected.target2), float(selected.target3)], entry, remaining_qty=1)
+                trades.insert(0, {
+                    "symbol": pick, "exchange": "NSE", "entry": entry,
+                    "stop_loss": float(selected.stop_loss), "target1": float(selected.target1),
+                    "target2": float(selected.target2), "target3": float(selected.target3),
+                    "ltp": entry, "quantity": 1, "source": "Live Intraday Strategy", **snap,
+                })
+                save_trade_rows(trades)
+                st.success("Paper setup added to the shared Trade Monitor.")
+    
     if failures:
-        st.dataframe(pd.DataFrame(failures), width="stretch", hide_index=True)
-    st.stop()
+        with st.expander(f"Feed errors ({len(failures)})"):
+            st.dataframe(pd.DataFrame(failures), width="stretch", hide_index=True)
+    
+    st.caption("A LONG SETUP is valid only while the candle age remains within the 5-minute freshness gate and all conditions remain aligned. Refresh to recalculate. Public-feed timestamps and prices may differ from the exchange or broker terminal.")
+    
 
-status_order = {"LONG SETUP": 0, "WATCH": 1, "WAIT": 2, "STALE": 3, "NO LIVE DATA": 4, "NO DATA": 5}
-results["_order"] = results.status.map(status_order).fillna(9)
-results = results.sort_values(["_order", "score", "volume_ratio"], ascending=[True, False, False]).drop(columns="_order")
-setups = results[results.status.eq("LONG SETUP")]
-
-st.subheader("Live strategy shortlist")
-if setups.empty:
-    st.info("No stock currently meets every entry condition. This is intentional: the scanner will show WATCH rather than force a trade.")
-else:
-    st.success(f"{len(setups)} candidate(s) currently pass the live strategy checks. These are research signals, not orders.")
-
-columns = ["symbol", "status", "score", "price", "vwap", "opening_high", "volume_ratio", "entry", "stop_loss", "target1", "target2", "target3", "age_min", "feed_time", "reason"]
-st.dataframe(results[[column for column in columns if column in results.columns]], width="stretch", hide_index=True)
-
-st.subheader("Strategy rules")
-st.markdown(
-    "- **VWAP:** price must be above session VWAP.\n"
-    "- **Opening range:** wait for the first 15 minutes; price must break above its high.\n"
-    "- **Trend:** EMA 9 must be above EMA 20.\n"
-    "- **Volume:** latest completed 1-minute volume must be at least 1.5× the prior 20-bar average.\n"
-    "- **Risk:** ATR-based stop with 1R / 2R / 3R reference targets. No short-selling signals."
-)
-
-if not setups.empty:
-    pick = st.selectbox("Select a confirmed paper-trade candidate", setups.symbol.tolist())
-    selected = setups[setups.symbol.eq(pick)].iloc[0]
-    a, b, c, d, e = st.columns(5)
-    a.metric("Entry reference", f"₹{selected.entry:,.2f}")
-    b.metric("Stop loss", f"₹{selected.stop_loss:,.2f}")
-    c.metric("Target 1", f"₹{selected.target1:,.2f}")
-    d.metric("Target 2", f"₹{selected.target2:,.2f}")
-    e.metric("Target 3", f"₹{selected.target3:,.2f}")
-    if st.button("Add selected setup to Trade Monitor (paper only)"):
-        trades = load_saved_trades()
-        entry = float(selected.entry)
-        if any(t.get("symbol") == pick and t.get("exchange") == "NSE" and float(t.get("entry", 0)) == entry for t in trades):
-            st.info("This exact entry is already in the Trade Monitor.")
-        else:
-            snap = update_trade_status(entry, float(selected.stop_loss), [float(selected.target1), float(selected.target2), float(selected.target3)], entry, remaining_qty=1)
-            trades.insert(0, {
-                "symbol": pick, "exchange": "NSE", "entry": entry,
-                "stop_loss": float(selected.stop_loss), "target1": float(selected.target1),
-                "target2": float(selected.target2), "target3": float(selected.target3),
-                "ltp": entry, "quantity": 1, "source": "Live Intraday Strategy", **snap,
-            })
-            save_trade_rows(trades)
-            st.success("Paper setup added to the shared Trade Monitor.")
-
-if failures:
-    with st.expander(f"Feed errors ({len(failures)})"):
-        st.dataframe(pd.DataFrame(failures), width="stretch", hide_index=True)
-
-st.caption("A LONG SETUP is valid only while the candle age remains within the 5-minute freshness gate and all conditions remain aligned. Refresh to recalculate. Public-feed timestamps and prices may differ from the exchange or broker terminal.")
+render_live_suggestions()
