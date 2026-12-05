@@ -18,6 +18,8 @@ def evaluate_live_setup(bars, now, max_age_minutes=MAX_LIVE_AGE_MINUTES):
         return {"status": "NO DATA", "reason": "Candle timestamps must include a timezone."}
 
     now = now.tz_convert(IST) if hasattr(now, "tz_convert") else pd.Timestamp(now).tz_convert(IST)
+    if now.weekday() >= 5 or now.time() < time(9, 15) or now.time() >= time(15, 30):
+        return {"status": "OUTSIDE SESSION", "reason": "NSE cash-market session is closed; no intraday setup can be issued."}
     frame = bars.copy()
     frame = frame[~frame.index.duplicated(keep="last")].sort_index()
     for col in required:
