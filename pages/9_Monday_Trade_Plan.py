@@ -1,12 +1,13 @@
-import json
 import pandas as pd
 import streamlit as st
 from scanner_engine import load_progress
 from trade_management import update_trade_status
+from trade_monitor_store import load_saved_trades, save_trade_rows
+from datetime import date
 
-st.set_page_config(page_title="TraderPrp | Monday Trade Plan", page_icon="🗓️", layout="wide")
-st.title("🗓️ Monday Trade Plan")
-st.caption("30 November 2026 · Indian NSE/BSE cash equities only · Research and paper-trading workflow")
+st.set_page_config(page_title="TraderPrp | Next Session Plan", page_icon="🗓️", layout="wide")
+st.title("🗓️ Next Session Plan")
+st.caption(f"{date.today().isoformat()} · Indian NSE/BSE cash equities only · Research and paper-trading workflow")
 
 progress = load_progress()
 if not progress or not progress.get("records"):
@@ -72,21 +73,25 @@ with swing:
     else:
         st.caption("No scanner quality warning recorded; this is not a guarantee.")
     if st.button("Add this plan to Trade Monitor (paper only)", type="primary"):
-        if "monitor_trades" not in st.session_state:
-            st.session_state["monitor_trades"] = []
-        existing = any(t.get("symbol") == pick and t.get("entry") == float(row["entry"]) for t in st.session_state["monitor_trades"])
-        if existing:
-            st.info("This symbol and entry reference are already in the current session's Trade Monitor.")
+        trades = load_saved_trades()
+        exists = any(t.get("symbol") == pick and t.get("exchange") == row["exchange"]
+                     and float(t.get("entry", 0)) == float(row["entry"]) for t in trades)
+        if exists:
+            st.info("This symbol and entry are already in the shared Trade Monitor.")
         else:
-            snapshot = update_trade_status(float(row["entry"]), float(row["stop_loss"]), [float(row["target1"]), float(row["target2"]), float(row["target3"])], float(row["entry"]), remaining_qty=1)
-            st.session_state["monitor_trades"].insert(0, {
-                "symbol": pick, "entry": float(row["entry"]), "stop_loss": float(row["stop_loss"]),
-                "target1": float(row["target1"]), "target2": float(row["target2"]), "target3": float(row["target3"]),
-                "ltp": float(row["entry"]), "quantity": 1, "source": "Monday Trade Plan paper watch",
+            snapshot = update_trade_status(float(row["entry"]), float(row["stop_loss"]),
+                [float(row["target1"]), float(row["target2"]), float(row["target3"])],
+                float(row["entry"]), remaining_qty=1)
+            trades.insert(0, {
+                "symbol": pick, "exchange": row["exchange"], "entry": float(row["entry"]),
+                "stop_loss": float(row["stop_loss"]), "target1": float(row["target1"]),
+                "target2": float(row["target2"]), "target3": float(row["target3"]),
+                "ltp": float(row["entry"]), "quantity": 1, "source": "Next Session Plan",
                 **snapshot
             })
-            st.success("Added to Trade Monitor for paper tracking. Update the manual LTP there; no order was placed.")
-    st.download_button("Download Monday trade plans CSV", df.to_csv(index=False).encode("utf-8"), "TraderPrp_Monday_Trade_Plan_2026-11-30.csv", "text/csv", use_container_width=True)
+            save_trade_rows(trades)
+            st.success("Added to the shared Trade Monitor for paper tracking. No order was placed.")
+    st.download_button("Download Monday trade plans CSV", df.to_csv(index=False).encode("utf-8"), "TraderPrp_Next_Session_Trade_Plan.csv", "text/csv", use_container_width=True)
 
 with intraday:
     st.subheader("Intraday watchlist — confirmation required")
@@ -98,4 +103,4 @@ with intraday:
 
 st.subheader("Paper-trading workflow")
 st.markdown("1. Review the market regime and breadth.  2. Confirm the stock's Monday price action and liquidity.  3. Add only valid plans to Trade Monitor.  4. Enter the observed LTP manually and record exit/partial-booking decisions.")
-st.caption("Trade Monitor and scan progress currently use app-session/local storage and may reset after a Streamlit Cloud restart. Export your records. This is educational research, not financial advice.")
+st.caption("The shared paper-trade book and scan progress use app-instance storage and may reset after a Streamlit Cloud restart. Export your records. This is educational research, not financial advice.")
