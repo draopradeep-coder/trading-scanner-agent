@@ -343,11 +343,16 @@ def recs():
         return
     with st.expander("Filters"):
         a, b = st.columns(2)
-        a.multiselect("Stars", [5, 4, 3, 2, 1], default=[5, 4])
-        b.multiselect("Exchange", ["NSE", "BSE"], default=["NSE", "BSE"])
-    show_table(snap, "recommendations", "Ranked stock recommendations",
-               ["Rank", "Symbol", "Exchange", "Stars", "Score", "Price", "Trend", "RSI", "Volume ratio", "Breakout",
-                "Sector", "Entry ref", "Stop-loss", "T1", "T2", "T3", "Risk/reward", "Reason", "Risks", "Data time"])
+        selected_stars = a.multiselect("Stars", [5, 4, 3, 2, 1], default=[5, 4])
+        selected_exchanges = b.multiselect("Exchange", ["NSE", "BSE"], default=["NSE", "BSE"])
+    rows = (snap or {}).get("recommendations", [])
+    filtered = [r for r in rows if r.get("Stars") in selected_stars
+                and r.get("Exchange") in selected_exchanges]
+    if filtered:
+        st.dataframe(pd.DataFrame(filtered), hide_index=True)
+        st.caption(f"Showing {len(filtered)} matching recommendations from the latest validated EOD scan.")
+    else:
+        st.info("No recommendations match the selected filters.")
     footer()
 
 
