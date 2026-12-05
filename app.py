@@ -1,31 +1,487 @@
+"""TraderPrp - fresh single-file build (phase 1: working app shell).
+Pages read data/latest_snapshot.json. Without it every page says "no data" - nothing is invented."""
+import html
+import json
+import os
+import re
+import tempfile
+import uuid
+from datetime import date
+from pathlib import Path
+
+import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="TraderPrp | Trading Scanner", page_icon="📈", layout="wide")
+st.set_page_config(page_title="TraderPrp", page_icon="📈", layout="centered", initial_sidebar_state="collapsed")
 
-pages = {
-    "Home": [
-        st.Page("pages/0_Home.py", title="Home", icon="🏠", default=True),
-    ],
-    "Stock Research": [
-        st.Page("pages/1_Stock_Universe.py", title="Stock Universe", icon="📚"),
-        st.Page("pages/2_Automatic_Scanner.py", title="Automatic Scanner", icon="🔎"),
-        st.Page("pages/11_Stock_Recommendations.py", title="Stock Recommendations", icon="🎯"),
-    ],
-    "Trade Planning": [
-        st.Page("pages/10_Intraday_Trade_Plan.py", title="Intraday Trade Plan", icon="⚡"),
-        st.Page("pages/9_Swing_Trade_Plan.py", title="Swing Trade Plan", icon="📈"),
-        st.Page("pages/8_Trade_Monitor.py", title="Trade Monitor", icon="📋"),
-        st.Page("pages/7_Intraday_Analyzer.py", title="Intraday Analyzer", icon="📊"),
-    ],
-    "Market Intelligence": [
-        st.Page("pages/3_Market_Breadth.py", title="Market Breadth", icon="📊"),
-        st.Page("pages/4_Sector_Rotation.py", title="Sector Rotation", icon="🏭"),
-    ],
-    "Tools": [
-        st.Page("pages/5_Excel_Dashboard.py", title="Excel Dashboard", icon="📁"),
-        st.Page("pages/6_Historical_Backtest.py", title="Historical Backtest", icon="🧪"),
-    ],
+# ============================================================ storage
+DATA_DIR = Path(os.environ.get("TRADERPRP_DATA", Path(__file__).resolve().parent / "data"))
+DEFAULT_WATCHLIST = ["FORTIS", "CYIENT", "NETWEB"]
+SNAPSHOT_KEYS = {"scan_date", "source", "data_type", "last_updated"}
+_SUFFIX = re.compile(r"(\.(NS|BO|NSE|BSE))+$")
+DISCLAIMER = "Decision-support only. Not investment advice. No returns are guaranteed."
+
+
+def normalize_symbol(raw):
+    """'axisbank.ns.ns' -> 'AXISBANK'. Returns '' when invalid."""
+    s = _SUFFIX.sub("", (raw or "").strip().upper().replace(" ", ""))
+    return s if re.fullmatch(r"[A-Z0-9&\-]{1,20}", s) else ""
+
+
+def _read(name, default):
+    try:
+        return json.loads((DATA_DIR / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def _write(name, obj):
+    """Atomic save. Returns False instead of crashing if the disk is read-only."""
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=DATA_DIR, suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(obj, f, indent=2)
+        os.replace(tmp, DATA_DIR / name)
+        return True
+    except OSError:
+        return False
+
+
+def load_snapshot():
+    snap = _read("latest_snapshot.json", None)
+    return snap if isinstance(snap, dict) and SNAPSHOT_KEYS <= snap.keys() else None
+
+
+def get_watchlist():
+    wl = _read("watchlist.json", None)
+    return wl if isinstance(wl, list) else list(DEFAULT_WATCHLIST)
+
+
+def add_watch(raw):
+    sym = normalize_symbol(raw)
+    if not sym:
+        return False, "Enter a valid symbol, for example FORTIS"
+    wl = get_watchlist()
+    if sym in wl:
+        return False, f"{sym} is already on the watchlist"
+    return (True, f"{sym} added") if _write("watchlist.json", wl + [sym]) else (False, "Could not save")
+
+
+def remove_watch(sym):
+    _write("watchlist.json", [s for s in get_watchlist() if s != sym])
+
+
+def get_trades():
+    t = _read("trades.json", [])
+    return t if isinstance(t, list) else []
+
+
+def validate_trade(symbol, entry, qty, sl, t1, t2, t3):
+    errs = []
+    if not normalize_symbol(symbol):
+        errs.append("Symbol is invalid")
+    if entry <= 0 or qty < 1:
+        errs.append("Entry must be above 0 and quantity at least 1")
+    if not 0 < sl < entry:
+        errs.append("Stop-loss must be above 0 and below entry")
+    if not entry < t1 <= t2 <= t3:
+        errs.append("Targets must rise: entry < T1 <= T2 <= T3")
+    return errs
+
+
+def add_trade(symbol, entry, qty, sl, t1, t2, t3):
+    errs = validate_trade(symbol, entry, qty, sl, t1, t2, t3)
+    if errs:
+        return False, "; ".join(errs)
+    trade = dict(id=uuid.uuid4().hex[:8], symbol=normalize_symbol(symbol), entry=entry, qty=int(qty),
+                 sl=sl, t1=t1, t2=t2, t3=t3, opened=date.today().isoformat())
+    if not _write("trades.json", get_trades() + [trade]):
+        return False, "Could not save the trade"
+    return True, f"{trade['symbol']} added to the monitor"
+
+
+def remove_trade(trade_id):
+    _write("trades.json", [t for t in get_trades() if t.get("id") != trade_id])
+
+
+# ============================================================ full-scan gate
+MAX_FAILED_PCT = 2.0  # share of the universe allowed to fail (each failure must be logged)
+
+
+def _int(v):
+    try:
+        return max(int(v), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def gate_check(snap):
+    """Picks unlock only when the whole NSE+BSE universe is scanned."""
+    c = (snap or {}).get("coverage", {}) or {}
+    uni, nse, bse = _int(c.get("Universe")), _int(c.get("NSE stocks")), _int(c.get("BSE stocks"))
+    ok, failed, pending = _int(c.get("Analysed")), _int(c.get("Failed")), _int(c.get("Pending"))
+    done, why = ok + failed, []
+    if snap is None:
+        why.append("No scan has run yet. The scanner is not connected in this version.")
+    else:
+        if not uni:
+            why.append("Stock universe is not loaded.")
+        if uni and not nse:
+            why.append("NSE stock list is missing.")
+        if uni and not bse:
+            why.append("BSE stock list is missing.")
+        if snap.get("scan_status") != "complete":
+            why.append("Scan is not complete.")
+        if pending:
+            why.append(f"{pending:,} stocks are still waiting to be scanned.")
+        if uni and done < uni and not pending:
+            why.append(f"{uni - done:,} stocks are not accounted for.")
+        if uni and failed * 100 > MAX_FAILED_PCT * uni:
+            why.append(f"{failed:,} stocks failed ({failed * 100 / uni:.1f}%), above the {MAX_FAILED_PCT:g}% limit.")
+    return dict(ready=not why, reasons=why, universe=uni, analysed=ok, failed=failed, pending=pending,
+                done=done, progress=(done / uni if uni else 0.0))
+
+
+# ============================================================ UI helpers
+CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700&display=swap');
+:root{--bg:#0a1018;--panel:#111a26;--line:#223044;--txt:#e4eaf1;--mut:#8696ab;--up:#2fbf71;--dn:#ef5b5b;--wait:#e0a93b;--info:#5eb1ef}
+html,body,[class*="st-"],.stApp{font-family:'Manrope',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+.stApp,[data-testid="stHeader"],[data-testid="stSidebar"]{background:var(--bg);color:var(--txt)}
+.stApp h1,.stApp h2,.stApp h3,.stApp p,.stApp label,.stApp li{color:var(--txt)}
+input,textarea,[data-baseweb="select"]>div{background:var(--panel)!important;color:var(--txt)!important}
+.block-container{padding:.9rem .85rem 4rem;max-width:880px}
+h1{font-size:1.4rem!important;font-weight:700!important;padding:.2rem 0 0!important}
+h2,h3{font-size:1.02rem!important;font-weight:700!important}
+[data-testid="stCaptionContainer"]{color:var(--mut)}
+.tp-bar{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.3rem 0 .9rem;padding:.55rem .7rem;
+  background:var(--panel);border-left:3px solid var(--wait);border-radius:2px 8px 8px 2px;font-size:.82rem;color:var(--mut)}
+.tp-bar.up{border-left-color:var(--up)}.tp-bar.info{border-left-color:var(--info)}.tp-bar b{color:var(--txt);font-weight:600}
+.tp-chip{display:inline-block;padding:.12rem .55rem;border-radius:999px;font-size:.72rem;font-weight:700;border:1px solid;white-space:nowrap}
+.tp-up{color:var(--up);border-color:#1d5a3a;background:#0c2a1c}.tp-dn{color:var(--dn);border-color:#6a2a2a;background:#2a1213}
+.tp-wait{color:var(--wait);border-color:#5e4a1c;background:#271f0d}.tp-info{color:var(--info);border-color:#25507a;background:#0e2236}
+.tp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:.4rem 0 1rem}
+@media(min-width:700px){.tp-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.tp-cell{background:var(--panel);padding:.6rem .75rem}
+.tp-k{color:var(--mut);font-size:.74rem}.tp-v{font-size:1.15rem;font-weight:700;color:var(--txt)}
+a[data-testid="stPageLink-NavLink"]{background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:48px;padding:.55rem .75rem}
+.stButton>button,.stFormSubmitButton>button{min-height:44px;border-radius:6px}
+</style>
+"""
+DATA_TYPES = {"official_eod": ("Official end-of-day", "info"), "delayed": ("Delayed", "wait"),
+              "live": ("Live", "up"), "historical": ("Historical", "wait")}
+REGIME_KIND = {"STRONG BULLISH": "up", "BULLISH": "up", "MIXED": "wait", "BEARISH": "dn", "STRONG BEARISH": "dn"}
+PAGES = {}  # filled in main(): key -> st.Page
+
+
+def chip(text, kind="wait"):
+    return f'<span class="tp-chip tp-{kind}">{html.escape(str(text))}</span>'
+
+
+def stars(n):
+    return "★" * n + "☆" * (5 - n) if isinstance(n, int) and 1 <= n <= 5 else "UNVERIFIED"
+
+
+def stat_grid(items):
+    cells = "".join(f'<div class="tp-cell"><div class="tp-k">{html.escape(str(k))}</div>'
+                    f'<div class="tp-v">{html.escape(str(v))}</div></div>' for k, v in items)
+    st.markdown(f'<div class="tp-grid">{cells}</div>', unsafe_allow_html=True)
+
+
+def nav_link(key):
+    page = PAGES.get(key)
+    if page is not None:
+        st.page_link(page, label=NAV_TITLES[key][0], icon=NAV_TITLES[key][1])
+
+
+def begin(title, sub=""):
+    """Header + data-freshness bar. Returns the validated snapshot, or None."""
+    st.title(title)
+    if sub:
+        st.caption(sub)
+    snap = load_snapshot()
+    if snap is None:
+        st.markdown(f'<div class="tp-bar">{chip("NO DATA")}<span>No validated scan yet. '
+                    f'Nothing on this page is a recommendation.</span></div>', unsafe_allow_html=True)
+    else:
+        label, kind = DATA_TYPES.get(snap["data_type"], ("Unclassified", "wait"))
+        st.markdown(f'<div class="tp-bar {"up" if kind == "up" else "info"}">{chip(label.upper(), kind)}'
+                    f'<span>Scan date <b>{html.escape(str(snap["scan_date"]))}</b></span>'
+                    f'<span>Source <b>{html.escape(str(snap["source"]))}</b></span>'
+                    f'<span>Updated <b>{html.escape(str(snap["last_updated"]))}</b></span></div>',
+                    unsafe_allow_html=True)
+    return snap
+
+
+def awaiting(what, columns=None):
+    st.info(f"{what} will appear after the first validated scan. Nothing is shown until real data exists.")
+    if columns:
+        with st.expander("What this table will show"):
+            st.caption(", ".join(columns))
+
+
+def show_table(snap, key, what, columns):
+    rows = snap.get(key) if snap else None
+    if isinstance(rows, list) and rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True)
+    else:
+        awaiting(what, columns)
+
+
+def show_metrics(snap, key, what, labels):
+    data = snap.get(key) if snap else None
+    if isinstance(data, dict) and data:
+        stat_grid([(l, data.get(l, "—")) for l in labels])
+    else:
+        awaiting(what, labels)
+
+
+def coverage(snap):
+    c = (snap or {}).get("coverage", {}) or {}
+    stat_grid([(k, c.get(k, "—")) for k in ("Universe", "NSE stocks", "BSE stocks", "Analysed", "Failed", "Pending")])
+    if snap and (c.get("Failed") or c.get("Pending")):
+        st.markdown(chip("PARTIAL COVERAGE") + " Failed or pending stocks are not part of the results.",
+                    unsafe_allow_html=True)
+
+
+def gate(snap, what, compact=False):
+    """True only when the whole NSE+BSE universe is scanned; otherwise explains why picks are locked."""
+    g = gate_check(snap)
+    if g["ready"]:
+        note = f"{g['analysed']:,} of {g['universe']:,} stocks scanned"
+        if g["failed"]:
+            note += f", {g['failed']:,} excluded (see Scanner)"
+        st.markdown(f'<div class="tp-bar up">{chip("SCAN READY", "up")}<span>{html.escape(note)}</span></div>',
+                    unsafe_allow_html=True)
+        return True
+    st.markdown(f'<div class="tp-bar">{chip("LOCKED")}<span>{html.escape(what)} unlock once every NSE and BSE '
+                f'stock is scanned.</span></div>', unsafe_allow_html=True)
+    if g["universe"]:
+        st.progress(min(g["progress"], 1.0), text=f"{g['done']:,} of {g['universe']:,} stocks accounted for")
+    if compact:
+        st.caption(g["reasons"][0])
+    else:
+        for r in g["reasons"]:
+            st.markdown(f"- {r}")
+    nav_link("scanner")
+    return False
+
+
+def footer():
+    st.caption(DISCLAIMER)
+
+
+# ============================================================ pages
+def home():
+    snap = begin("TraderPrp", "Scan the whole market first, then pick your trades")
+    ready = gate(snap, "Intraday and swing picks", compact=True)
+    st.subheader("Go to")
+    for k in ("intraday", "swing", "recs", "monitor"):
+        nav_link(k)
+    st.subheader("Market")
+    market = (snap or {}).get("market", {}) or {}
+    regime = market.get("regime")
+    if regime:
+        st.markdown(chip(regime, REGIME_KIND.get(regime, "wait")) + f"  {html.escape(str(market.get('why', '')))}",
+                    unsafe_allow_html=True)
+        stat_grid([("NIFTY 50", market.get("nifty", "—")), ("BANK NIFTY", market.get("banknifty", "—")),
+                   ("Breadth", market.get("breadth", "—"))])
+    else:
+        awaiting("Market regime, NIFTY 50, BANK NIFTY and breadth")
+    if ready:
+        for key, label in (("intraday", "Top intraday candidates"), ("swing", "Top swing candidates"),
+                           ("recommendations", "Best-rated stocks")):
+            st.subheader(label)
+            show_table(snap, key, label, [])
+    st.subheader("Sector leaders")
+    show_table(snap, "sectors", "Sector leaders", [])
+    st.subheader("Priority watchlist")
+    st.markdown(" ".join(chip(s, "info") for s in get_watchlist()), unsafe_allow_html=True)
+    st.caption("Your focus stocks. They never change scanner ratings.")
+    st.subheader("Scanner coverage")
+    coverage(snap)
+    footer()
+
+
+def intraday():
+    snap = begin("Intraday plan", "Candidates for the next session")
+    if not gate(snap, "Intraday picks"):
+        return
+    if snap["data_type"] != "live":
+        st.warning("No live feed. Candidates are a reference watchlist only, not entry signals.")
+    st.markdown(" ".join([chip("WAITING FOR CONFIRMATION"), chip("ENTRY TRIGGERED", "up"), chip("ACTIVE TRADE", "info"),
+                          chip("TARGET HIT", "up"), chip("STOP-LOSS HIT", "dn"), chip("SETUP INVALIDATED", "dn"),
+                          chip("AVOID", "dn")]), unsafe_allow_html=True)
+    st.caption("Confirmation needs live price, VWAP, opening range, volume and market direction.")
+    show_table(snap, "intraday", "Intraday candidates",
+               ["Symbol", "Exchange", "Stars", "Score", "Previous close", "Entry ref", "Stop-loss", "T1", "T2", "T3",
+                "Risk/reward", "ATR", "RSI", "Volume ratio", "Trend", "Setup", "Reason", "Risks"])
+    footer()
+
+
+def swing():
+    snap = begin("Swing plan", "Multi-day to multi-week setups, separate from intraday")
+    if not gate(snap, "Swing picks"):
+        return
+    show_table(snap, "swing", "Swing candidates",
+               ["Stock", "Stars", "Score", "Entry zone", "Stop-loss", "T1", "T2", "T3", "Holding period",
+                "Risk/reward", "Technical rationale", "Invalidation"])
+    footer()
+
+
+def recs():
+    snap = begin("Recommendations", "Ranked from the latest validated scan")
+    if not gate(snap, "Recommendations"):
+        return
+    with st.expander("Filters"):
+        a, b = st.columns(2)
+        a.multiselect("Stars", [5, 4, 3, 2, 1], default=[5, 4])
+        b.multiselect("Exchange", ["NSE", "BSE"], default=["NSE", "BSE"])
+    show_table(snap, "recommendations", "Ranked stock recommendations",
+               ["Rank", "Symbol", "Exchange", "Stars", "Score", "Price", "Trend", "RSI", "Volume ratio", "Breakout",
+                "Sector", "Entry ref", "Stop-loss", "T1", "T2", "T3", "Risk/reward", "Reason", "Risks", "Data time"])
+    footer()
+
+
+def monitor():
+    begin("Trade monitor", "Tracks trades you enter. It does not place orders.")
+    with st.expander("Add a trade"):
+        with st.form("add_trade", clear_on_submit=True):
+            sym = st.text_input("Symbol")
+            a, b = st.columns(2)
+            entry = a.number_input("Entry price", min_value=0.0, step=0.05, format="%.2f")
+            qty = b.number_input("Quantity", min_value=0, step=1)
+            sl = a.number_input("Stop-loss", min_value=0.0, step=0.05, format="%.2f")
+            t1 = b.number_input("Target 1", min_value=0.0, step=0.05, format="%.2f")
+            t2 = a.number_input("Target 2", min_value=0.0, step=0.05, format="%.2f")
+            t3 = b.number_input("Target 3", min_value=0.0, step=0.05, format="%.2f")
+            if st.form_submit_button("Add to monitor"):
+                ok, msg = add_trade(sym, entry, qty, sl, t1, t2, t3)
+                (st.success if ok else st.error)(msg)
+        st.caption("Optional partial-profit guide: 33% at T1, 33% at T2, 34% at T3.")
+    trades = [t for t in get_trades() if isinstance(t, dict) and {"id", "symbol", "entry", "qty", "sl"} <= t.keys()]
+    if not trades:
+        st.info("No trades yet. Add one above to track risk and targets.")
+    else:
+        st.warning("No live price feed. Profit/loss and target status stay blank until one is connected.")
+        df = pd.DataFrame(trades)
+        df["Risk exposure"] = ((df["entry"] - df["sl"]) * df["qty"]).round(2)
+        df["Latest price"], df["P&L"], df["Status"] = "n/a", "n/a", "Monitoring"
+        df = df.drop(columns=["id"]).rename(columns={"symbol": "Symbol", "entry": "Entry", "qty": "Qty",
+                                                     "sl": "Stop-loss", "t1": "T1", "t2": "T2", "t3": "T3",
+                                                     "opened": "Opened"})
+        st.dataframe(df, hide_index=True)
+        pick = st.selectbox("Remove a trade", [f"{t['symbol']} · {t['id']}" for t in trades])
+        if st.button("Remove"):
+            remove_trade(pick.split(" · ")[1])
+            st.rerun()
+    footer()
+
+
+def watch():
+    snap = begin("Priority watchlist", "Your focus stocks. Separate from scanner picks and ratings.")
+    with st.form("add_watch", clear_on_submit=True):
+        raw = st.text_input("Add symbol", placeholder="e.g. FORTIS")
+        if st.form_submit_button("Add"):
+            ok, msg = add_watch(raw)
+            (st.success if ok else st.error)(msg)
+    rated = {r.get("Symbol"): r for r in ((snap or {}).get("recommendations") or []) if isinstance(r, dict)}
+    for sym in get_watchlist():
+        a, b = st.columns([4, 1])
+        r = rated.get(sym)
+        a.markdown(f"**{html.escape(sym)}**  " + (chip(stars(r.get("Stars")), "info") if r else chip("NO ANALYSIS YET")),
+                   unsafe_allow_html=True)
+        if b.button("Remove", key=f"rm_{sym}"):
+            remove_watch(sym)
+            st.rerun()
+    footer()
+
+
+def breadth():
+    snap = begin("Market breadth", "Does participation confirm the index trend?")
+    show_metrics(snap, "breadth", "Market breadth",
+                 ["Advancing", "Declining", "Unchanged", "A/D ratio", "Above EMA 20", "Above EMA 50", "Strong stocks",
+                  "Weak stocks", "Stocks with valid data", "Classification"])
+    footer()
+
+
+def sectors():
+    snap = begin("Sector rotation", "Leading, improving, weakening and lagging sectors")
+    show_table(snap, "sectors", "Sector rotation", ["Sector", "Phase", "Relative strength", "Momentum", "Leading stocks"])
+    footer()
+
+
+def analyzer():
+    snap = begin("Intraday analyzer", "Reads VWAP, opening range, volume and momentum during the session")
+    if not snap or snap["data_type"] != "live":
+        st.warning("Live feed not connected. The analyzer stays off rather than judge a setup on daily data.")
+    st.markdown(" ".join([chip("BULLISH CONTINUATION", "up"), chip("BULLISH BREAKOUT", "up"), chip("PULLBACK"),
+                          chip("SIDEWAYS"), chip("WEAKENING", "dn"), chip("EXIT / AVOID", "dn")]),
+                unsafe_allow_html=True)
+    show_table(snap, "analyzer", "Live setup readings",
+               ["Symbol", "State", "VWAP", "Opening range", "Volume spike", "Confirmation", "Reason", "Data type"])
+    footer()
+
+
+def backtest():
+    snap = begin("Backtest", "Historical results after costs. Not a forecast.")
+    show_metrics(snap, "backtest", "Backtest results",
+                 ["Total trades", "Winning trades", "Losing trades", "Win rate", "Average profit", "Average loss",
+                  "Profit factor", "Maximum drawdown", "Risk/reward"])
+    footer()
+
+
+def scanner():
+    snap = begin("Scanner", "Coverage, failures and scan history")
+    coverage(snap)
+    show_table(snap, "failures", "Failed stocks and reasons", ["Symbol", "Exchange", "Reason", "Time"])
+    show_table(snap, "history", "Scan history", ["Scan date", "Started", "Finished", "Analysed", "Failed", "Status"])
+    footer()
+
+
+def universe():
+    snap = begin("Stock universe", "NSE and BSE cash-equity stocks")
+    coverage(snap)
+    show_table(snap, "universe", "Stock universe", ["Symbol", "Exchange", "Name", "Sector", "Status", "Last data date"])
+    footer()
+
+
+def excel():
+    begin("Excel utility", "Optional. Preview a workbook. The scanner never uses it.")
+    f = st.file_uploader("Workbook", type=["xlsx", "csv"])
+    if f:
+        try:
+            df = pd.read_csv(f) if f.name.endswith(".csv") else pd.read_excel(f)
+            st.dataframe(df.head(200))
+        except Exception as e:  # any unreadable file: explain, never crash
+            st.error(f"Could not read this file: {e}")
+    footer()
+
+
+# ============================================================ navigation
+NAV = {
+    "Picks": [("home", home, "Home", "🏠"), ("intraday", intraday, "Intraday plan", "⚡"),
+              ("swing", swing, "Swing plan", "📈"), ("recs", recs, "Recommendations", "⭐")],
+    "My trades": [("monitor", monitor, "Trade monitor", "🎯"), ("watch", watch, "Priority watchlist", "📌")],
+    "Market": [("breadth", breadth, "Market breadth", "📊"), ("sectors", sectors, "Sector rotation", "🔄"),
+               ("analyzer", analyzer, "Intraday analyzer", "🔬"), ("backtest", backtest, "Backtest", "🧪")],
+    "System": [("scanner", scanner, "Scanner", "📡"), ("universe", universe, "Stock universe", "📚"),
+               ("excel", excel, "Excel utility", "📄")],
 }
+NAV_TITLES = {k: (t, i) for items in NAV.values() for k, _, t, i in items}
 
-page = st.navigation(pages)
-page.run()
+
+def main():
+    st.markdown(CSS, unsafe_allow_html=True)
+    pages = {}
+    for section, items in NAV.items():
+        pages[section] = []
+        for key, fn, title, icon in items:
+            PAGES[key] = st.Page(fn, title=title, icon=icon, default=(key == "home"))
+            pages[section].append(PAGES[key])
+    st.navigation(pages).run()
+
+
+main()
