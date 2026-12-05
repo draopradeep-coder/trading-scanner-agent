@@ -1,0 +1,104 @@
+"""Translate the durable official scanner checkpoint into the dashboard schema."""
+SOURCE = "NSE+BSE official UDiFF bhavcopy"
+
+def _num(value, default=0.0):
+    try:
+        n = float(value)
+        return n if n == n and abs(n) != float("inf") else default
+    except (TypeError, ValueError):
+        return default
+
+def _stars(score):
+    return 5 if score >= 85 else 4 if score >= 70 else 3 if score >= 55 else 2 if score >= 40 else 1
+
+def build_app_snapshot(progress):
+    if not isinstance(progress, dict) or progress.get("data_source") != SOURCE:
+        return None
+    records = progress.get("records")
+    if not isinstance(records, dict) or not records:
+        return None
+    analysed, failures, universe_rows = [], [], []
+    exchange_counts = {"NSE": 0, "BSE": 0}
+    for key, record in records.items():
+        if not isinstance(record, dict):
+            continue
+        exchange, _, symbol = str(key).partition(":")
+        exchange = exchange.upper()
+        if exchange in exchange_counts:
+            exchange_counts[exchange] += 1
+        result = record.get("result") if isinstance(record.get("result"), dict) else {}
+        symbol = str(result.get("symbol") or symbol).strip().upper()
+        if not symbol:
+            continue
+        status = str(record.get("status", "pending")).lower()
+        universe_rows.append({"Symbol": symbol, "Exchange": exchange, "Status": status,
+                              "Last data date": result.get("data_date", progress.get("scan_date", ""))})
+        if status == "failed":
+            failures.append({"Symbol": symbol, "Exchange": exchange,
+                             "Reason": str(record.get("reason", "Analysis failed"))[:180],
+                             "Time": progress.get("updated", "")})
+        if status != "analyzed" or not result:
+            continue
+        score = int(_num(result.get("score")))
+        entry, stop = _num(result.get("entry")), _num(result.get("stop_loss"))
+        t1, t2, t3 = (_num(result.get("target" + str(n))) for n in (1, 2, 3))
+        risk = entry - stop
+        if entry <= 0 or risk <= 0 or t1 <= entry:
+            continue
+        breakout, trend = bool(result.get("breakout20")), bool(result.get("trend_up"))
+        vol = _num(result.get("volume_ratio"))
+        warnings = result.get("quality_warnings") or []
+        reasons = []
+        if trend:
+            reasons.append("Close above SMA20 and SMA50")
+        if breakout:
+            reasons.append("20-session breakout")
+        if vol >= 1.5:
+            reasons.append("Volume at least 1.5x average")
+        if not reasons:
+            reasons.append("Technical score from official EOD OHLCV")
+        analysed.append({
+            "Symbol": symbol, "Exchange": exchange, "Stars": _stars(score), "Score": score,
+            "Price": _num(result.get("price")), "Previous close": _num(result.get("price")),
+            "Trend": "UP" if trend else "NOT CONFIRMED", "RSI": _num(result.get("rsi14")),
+            "Volume ratio": vol, "Breakout": breakout, "Entry ref": entry, "Stop-loss": stop,
+            "T1": t1, "T2": t2, "T3": t3, "Risk/reward": round((t1-entry)/risk, 2),
+            "ATR": _num(result.get("atr14")), "Setup": result.get("setup", "EOD technical setup"),
+            "Reason": "; ".join(reasons),
+            "Risks": "; ".join(str(x) for x in warnings) or "Daily-bar reference; wait for live confirmation",
+            "Data time": result.get("data_date", progress.get("scan_date", "")),
+        })
+    analysed.sort(key=lambda r: (r["Score"], r["Breakout"], r["Volume ratio"]), reverse=True)
+    total = max(int(_num(progress.get("universe_total"))), len(records))
+    done = sum(1 for r in records.values() if isinstance(r, dict) and r.get("status") in ("analyzed", "failed"))
+    pending = max(total-done, 0)
+    analysed_count = sum(1 for r in records.values() if isinstance(r, dict) and r.get("status") == "analyzed")
+    failed_count = len(failures)
+    complete = pending == 0 and done >= total
+    scan_date, updated = str(progress.get("scan_date", "")), str(progress.get("updated", ""))
+    intraday = [r for r in analysed if r["Score"] >= 55 and (r["Breakout"] or r["Volume ratio"] >= 1.25)][:100]
+    swing = [r for r in analysed if r["Score"] >= 55][:150]
+    return {
+        "scan_date": scan_date, "source": SOURCE, "data_type": "official_eod",
+        "last_updated": updated, "scan_status": "complete" if complete else "partial",
+        "coverage": {"Universe": total, "NSE stocks": exchange_counts["NSE"],
+                     "BSE stocks": exchange_counts["BSE"], "Analysed": analysed_count,
+                     "Failed": failed_count, "Pending": pending},
+        "intraday": intraday, "swing": swing, "recommendations": analysed[:500],
+        "universe": universe_rows, "failures": failures,
+        "history": [{"Scan date": scan_date, "Started": progress.get("scan_started_at", ""),
+                     "Finished": updated, "Analysed": analysed_count, "Failed": failed_count,
+                     "Status": "Complete" if complete else "Partial"}],
+        "breadth": {"Above EMA 20": sum(1 for r in analysed if r["Trend"] == "UP"),
+                    "Above EMA 50": sum(1 for r in analysed if r["Trend"] == "UP"),
+                    "Stocks with valid data": analysed_count,
+                    "Classification": "Calculated from available EOD trend fields"},
+        "market": {}, "sectors": [], "analyzer": [], "backtest": {},
+    }
+
+def load_official_snapshot():
+    try:
+        from scanner_engine import load_progress
+        return build_app_snapshot(load_progress())
+    except Exception:
+        return None
