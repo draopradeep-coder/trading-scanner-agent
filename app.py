@@ -304,7 +304,22 @@ def home():
         stat_grid([("NIFTY 50", market.get("nifty", "—")), ("BANK NIFTY", market.get("banknifty", "—")),
                    ("Breadth", market.get("breadth", "—"))])
     else:
-        awaiting("Market regime, NIFTY 50, BANK NIFTY and breadth")
+        st.caption("Index regime and index quotes are not populated by the current verified checkpoint.")
+    breadth = (snap or {}).get("breadth") or {}
+    if breadth:
+        st.subheader("Official EOD market breadth")
+        stat_grid([
+            ("Advancing", breadth.get("Advancing", "—")),
+            ("Declining", breadth.get("Declining", "—")),
+            ("Unchanged", breadth.get("Unchanged", "—")),
+            ("Advance / decline", breadth.get("A/D ratio", "—")),
+            ("Above EMA 20", breadth.get("Above EMA 20", "—")),
+            ("Above EMA 50", breadth.get("Above EMA 50", "—")),
+        ])
+        st.caption(
+            f"Calculated from {breadth.get('Stocks with change data', 0):,} stocks with verified previous-close data. "
+            "Failed and pending symbols are excluded; figures are end-of-day, not live."
+        )
     if ready:
         for key, label in (("intraday", "Top intraday candidates"), ("swing", "Top swing candidates"),
                            ("recommendations", "Best-rated stocks")):
