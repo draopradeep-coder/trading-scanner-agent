@@ -81,8 +81,63 @@ def remove_watch(sym):
 
 
 def get_trades():
-    t = _read("trades.json", [])
-    return t if isinstance(t, list) else []
+    try:
+        from trade_monitor_store import load_saved_trades
+        rows = load_saved_trades()
+        return rows if isinstance(rows, list) else []
+    except Exception:
+        return []
+
+
+def _legacy_trade(row):
+    """Convert the original app-local trade format to the shared monitor schema."""
+    if not isinstance(row, dict):
+        return None
+    try:
+        entry = float(row["entry"])
+        sl = float(row.get("stop_loss", row.get("sl")))
+        t1 = float(row.get("target1", row.get("t1")))
+        t2 = float(row.get("target2", row.get("t2")))
+        t3 = float(row.get("target3", row.get("t3")))
+        qty = max(1, int(row.get("quantity", row.get("qty", 1))))
+        if not (entry > sl > 0 and t1 > entry and t2 >= t1 and t3 >= t2):
+            return None
+        return {
+            "id": str(row.get("id") or uuid.uuid4().hex[:8]),
+            "symbol": normalize_symbol(row.get("symbol", "")),
+            "exchange": row.get("exchange", "NSE"),
+            "entry": entry, "stop_loss": sl, "target1": t1, "target2": t2, "target3": t3,
+            "ltp": float(row.get("ltp", entry)), "quantity": qty,
+            "source": row.get("source", "Legacy dashboard"),
+            "status": row.get("status", "IN TRADE"),
+            "opened": row.get("opened", date.today().isoformat()),
+        }
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _save_shared_trades(rows):
+    from trade_monitor_store import save_trade_rows
+    save_trade_rows(rows)
+
+
+def _migrate_legacy_trades():
+    """One-time best-effort import; preserve the original file as a backup."""
+    legacy = _read("trades.json", [])
+    if not isinstance(legacy, list) or not legacy:
+        return
+    current = get_trades()
+    known = {(t.get("symbol"), float(t.get("entry", 0))) for t in current if isinstance(t, dict)}
+    added = []
+    for item in legacy:
+        converted = _legacy_trade(item)
+        if converted and converted["symbol"] and (converted["symbol"], converted["entry"]) not in known:
+            added.append(converted)
+            known.add((converted["symbol"], converted["entry"]))
+    if added:
+        _save_shared_trades(added + current)
+        _write("trades_legacy_migrated.json", legacy)
+
 
 
 def validate_trade(symbol, entry, qty, sl, t1, t2, t3):
@@ -102,19 +157,28 @@ def add_trade(symbol, entry, qty, sl, t1, t2, t3):
     errs = validate_trade(symbol, entry, qty, sl, t1, t2, t3)
     if errs:
         return False, "; ".join(errs)
-    trade = dict(id=uuid.uuid4().hex[:8], symbol=normalize_symbol(symbol), entry=entry, qty=int(qty),
-                 sl=sl, t1=t1, t2=t2, t3=t3, opened=date.today().isoformat())
-    if not _write("trades.json", get_trades() + [trade]):
-        return False, "Could not save the trade"
-    return True, f"{trade['symbol']} added to the monitor"
+    sym = normalize_symbol(symbol)
+    rows = get_trades()
+    if any(t.get("symbol") == sym and float(t.get("entry", 0)) == float(entry) for t in rows):
+        return False, f"{sym} at this entry is already in the shared monitor"
+    try:
+        from trade_management import update_trade_status
+        status = update_trade_status(float(entry), float(sl), [float(t1), float(t2), float(t3)],
+                                     float(entry), remaining_qty=int(qty))
+        trade = dict(id=uuid.uuid4().hex[:8], symbol=sym, exchange="NSE",
+                     entry=float(entry), stop_loss=float(sl), target1=float(t1),
+                     target2=float(t2), target3=float(t3), ltp=float(entry),
+                     quantity=int(qty), source="TraderPrp dashboard",
+                     opened=date.today().isoformat(), **status)
+        _save_shared_trades([trade] + rows)
+        return True, f"{sym} added to the shared paper-trade monitor"
+    except Exception as exc:
+        return False, f"Could not save the trade: {exc}"
+
 
 
 def remove_trade(trade_id):
-    _write("trades.json", [t for t in get_trades() if t.get("id") != trade_id])
-
-
-# ============================================================ full-scan gate
-MAX_FAILED_PCT = 2.0  # share of the universe allowed to fail (each failure must be logged)
+    _save_shared_trades([t for t in get_trades() if str(t.get("id")) != str(trade_id)])
 
 
 def _int(v):
@@ -425,21 +489,10 @@ def recs():
     footer()
 
 def monitor():
-    begin("Trade monitor", "Paper tracking only. Update observed prices manually; no broker or live quote feed.")
-    with st.expander("Add a trade", expanded=False):
-        with st.form("add_trade", clear_on_submit=True):
-            sym = st.text_input("Symbol")
-            a, b = st.columns(2)
-            entry = a.number_input("Entry price", min_value=0.0, step=0.05, format="%.2f")
-            qty = b.number_input("Quantity", min_value=0, step=1)
-            sl = a.number_input("Stop-loss", min_value=0.0, step=0.05, format="%.2f")
-            t1 = b.number_input("Target 1", min_value=0.0, step=0.05, format="%.2f")
-            t2 = a.number_input("Target 2", min_value=0.0, step=0.05, format="%.2f")
-            t3 = b.number_input("Target 3", min_value=0.0, step=0.05, format="%.2f")
-            if st.form_submit_button("Add to monitor"):
-                ok, msg = add_trade(sym, entry, qty, sl, t1, t2, t3)
-                (st.success if ok else st.error)(msg)
-    trades = [t for t in get_trades() if isinstance(t, dict) and {"id", "symbol", "entry", "qty", "sl", "t1", "t2", "t3"} <= t.keys()]
+    begin("Trade monitor", "Shared paper-trade book. Update observed prices manually; no broker or live quote feed.")
+    _migrate_legacy_trades()
+    trades = [t for t in get_trades() if isinstance(t, dict) and
+              {"symbol", "entry", "stop_loss", "target1", "target2", "target3", "quantity"} <= t.keys()]
     a, b = st.columns(2)
     a.download_button("Download trade backup", json.dumps(trades, indent=2).encode("utf-8"),
                       "TraderPrp_Trade_Monitor_Backup.json", "application/json", disabled=not trades)
@@ -449,16 +502,16 @@ def monitor():
             restored = json.load(uploaded)
             if not isinstance(restored, list):
                 raise ValueError("Backup must contain a list of trades.")
-            for t in restored:
-                errors = validate_trade(t.get("symbol", ""), float(t.get("entry", 0)),
-                                        int(t.get("qty", 0)), float(t.get("sl", 0)),
-                                        float(t.get("t1", 0)), float(t.get("t2", 0)), float(t.get("t3", 0)))
-                if errors:
-                    raise ValueError(f"{t.get('symbol', 'Unknown')}: {'; '.join(errors)}")
-                t["id"] = str(t.get("id") or uuid.uuid4().hex[:8])
-            if not _write("trades.json", restored):
-                raise OSError("App storage is not writable.")
-            st.success(f"Restored {len(restored)} paper trades.")
+            clean = []
+            for item in restored:
+                if not isinstance(item, dict):
+                    raise ValueError("Each trade must be a JSON object.")
+                converted = _legacy_trade(item)
+                if not converted or not converted["symbol"]:
+                    raise ValueError(f"Invalid trade record: {item.get('symbol', 'unknown')}")
+                clean.append(converted)
+            _save_shared_trades(clean)
+            st.success(f"Restored {len(clean)} paper trades.")
             st.rerun()
         except Exception as exc:
             st.error(f"Restore failed: {exc}")
@@ -467,37 +520,37 @@ def monitor():
         footer()
         return
     df = pd.DataFrame(trades)
-    df["Risk exposure"] = ((df["entry"] - df["sl"]) * df["qty"]).round(2)
-    df = df.rename(columns={"symbol": "Symbol", "entry": "Entry", "qty": "Qty", "sl": "Stop-loss",
-                            "t1": "T1", "t2": "T2", "t3": "T3", "opened": "Opened"})
-    st.dataframe(df.drop(columns=["id"], errors="ignore"), hide_index=True)
-    labels = [f"{t['symbol']} · {t['id']}" for t in trades]
+    df["Risk exposure"] = ((df["entry"] - df["stop_loss"]) * df["quantity"]).round(2)
+    display = ["symbol", "exchange", "source", "entry", "ltp", "stop_loss", "target1",
+               "target2", "target3", "quantity", "status", "targets_reached", "action_guidance", "Risk exposure"]
+    st.dataframe(df[[x for x in display if x in df.columns]], hide_index=True)
+    labels = [f"{t['symbol']} · {t.get('exchange', '')} · {t.get('id', i)}" for i, t in enumerate(trades)]
     chosen = st.selectbox("Select trade to update", labels)
-    trade = next(t for t in trades if f"{t['symbol']} · {t['id']}" == chosen)
-    ltp = st.number_input("Observed LTP (₹)", min_value=0.0, value=float(trade.get("ltp", trade["entry"])),
-                          step=0.05, format="%.2f")
+    idx = labels.index(chosen)
+    trade = trades[idx]
+    ltp = st.number_input("Observed LTP (₹)", min_value=0.0,
+                          value=float(trade.get("ltp", trade["entry"])), step=0.05, format="%.2f")
     if st.button("Update observed price and status"):
         if ltp <= 0:
             st.error("Enter a valid observed price.")
         else:
             try:
                 from trade_management import update_trade_status
-                status = update_trade_status(float(trade["entry"]), float(trade["sl"]),
-                    [float(trade["t1"]), float(trade["t2"]), float(trade["t3"])],
-                    float(ltp), remaining_qty=int(trade["qty"]))
-                trade.update(status)
-                trade["ltp"] = float(ltp)
-                _write("trades.json", trades)
+                status = update_trade_status(float(trade["entry"]), float(trade["stop_loss"]),
+                    [float(trade["target1"]), float(trade["target2"]), float(trade["target3"])],
+                    float(ltp), remaining_qty=int(trade["quantity"]))
+                trades[idx].update(status)
+                trades[idx]["ltp"] = float(ltp)
+                _save_shared_trades(trades)
                 st.success(f"{trade['symbol']}: {status.get('status', 'updated')}")
                 st.rerun()
             except Exception as exc:
                 st.error(f"Could not update trade: {exc}")
     if st.button("Remove selected trade"):
-        remove_trade(trade["id"])
+        remove_trade(trade.get("id"))
         st.rerun()
-    st.warning("Price and status depend on the LTP you enter. Local Streamlit storage may reset on redeployment; download backups regularly.")
+    st.warning("Status uses only the LTP you enter; it cannot reconstruct intraday price sequencing, gaps, charges or fills. Cloud filesystem storage may reset on redeploy, so download backups regularly.")
     footer()
-
 def watch():
     snap = begin("Priority watchlist", "Your focus stocks. Separate from scanner picks and ratings.")
     with st.form("add_watch", clear_on_submit=True):
