@@ -79,6 +79,26 @@ bash scan_all_mac.command --batch-size 200 --workers 6 --retry-rounds 2
 - The scanner is a research tool, not an order execution system or a guarantee of returns.
 
 
+
+## Official NSE MCP research panel
+
+The dashboard includes a separate **NSE MCP research** page that discovers tools
+from NSE's two public Streamable HTTP endpoints:
+
+- Bhavcopy: `https://mcp.nseindia.in/bhavcopy/cm/mcp` (end-of-day history and analytics)
+- CM Market: `https://mcp.nseindia.in/cmmkt/mcp` (delayed market snapshots)
+
+The panel discovers the currently available tools and their exact input schemas
+before allowing a read-only query. It checks both MCP protocol errors and NSE's
+soft errors embedded in successful responses. Results are timestamped and remain
+separate from scanner scores and trade plans.
+
+**Important:** NSE describes this service as informational/educational only,
+not for real-time trading or investment advice. The delayed snapshot is not a
+tick feed, and the Bhavcopy feed is end-of-day. Do not use this panel as an
+entry trigger or as a substitute for independent market confirmation. Use is
+subject to NSE's terms: <https://www.nseindia.in/nse-mcp>.
+
 ## Streamlit Community Cloud
 
 Deploy from repository `draopradeep-coder/trading-scanner-agent`, branch `main`, entry point `app.py`. The configured runtime is Python 3.13. The Home page is intentionally lightweight; official NSE index history is fetched only when requested.
