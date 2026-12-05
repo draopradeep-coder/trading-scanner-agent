@@ -35,7 +35,11 @@ nse["score"] = pd.to_numeric(nse.get("score"), errors="coerce").fillna(0)
 nse["volume_ratio"] = pd.to_numeric(nse["volume_ratio"], errors="coerce").fillna(0) if "volume_ratio" in nse.columns else 0.0
 nse["price"] = pd.to_numeric(nse.get("price"), errors="coerce").fillna(0)
 nse["intraday_priority"] = nse["score"] + nse["volume_ratio"].clip(0, 5) * 3
-nse = nse[nse["price"] > 0].sort_values("intraday_priority", ascending=False).drop_duplicates("symbol").head(MAX_SYMBOLS)
+nse = nse[nse["price"] > 0].drop_duplicates("symbol").copy()
+priority_watchlist = ["FORTIS", "CYIENT", "NETWEB"]
+watchlist_rows = nse[nse["symbol"].astype(str).str.upper().isin(priority_watchlist)]
+ranked_rows = nse[~nse.index.isin(watchlist_rows.index)].sort_values("intraday_priority", ascending=False)
+nse = pd.concat([watchlist_rows, ranked_rows]).drop_duplicates("symbol").head(MAX_SYMBOLS)
 
 @st.fragment(run_every="60s")
 def render_live_suggestions():
