@@ -5,6 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from public_intraday_feed import fetch_intraday_bars
+from live_intraday_strategy import evaluate_live_setup
 from trade_plan_helpers import load_trade_plan_candidates
 from trade_management import update_trade_status
 from trade_monitor_store import load_saved_trades, save_trade_rows
@@ -23,97 +24,6 @@ def cached_intraday(symbol):
     return fetch_intraday_bars(symbol, "NSE")
 
 
-def evaluate_live_setup(bars, now):
-    """Evaluate only today's completed regular-session candles; stale bars cannot trigger a setup."""
-    if bars is None or bars.empty:
-        return {"status": "NO DATA", "reason": "No intraday candles received."}
-    session = bars[bars.index.date == now.date()].between_time("09:15", "15:30").copy()
-    if not session.empty:
-        session = session[session.index + pd.Timedelta(minutes=1) <= now]
-    if session.empty:
-        return {"status": "NO LIVE DATA", "reason": "No completed candles for today's session."}
-
-    last_time = session.index[-1]
-    age = max(0.0, (now - last_time).total_seconds() / 60.0)
-    if age > MAX_LIVE_AGE_MINUTES:
-        return {
-            "status": "STALE",
-            "last_time": last_time,
-            "age_min": round(age, 1),
-            "reason": f"Latest candle is {age:.1f} minutes old; live setup blocked.",
-        }
-
-    if len(session) < 30:
-        return {
-            "status": "WAIT",
-            "last_time": last_time,
-            "age_min": round(age, 1),
-            "reason": "Waiting for at least 30 completed one-minute candles.",
-        }
-
-    opening = session.between_time("09:15", "09:29")
-    if len(opening) < 10 or now.time() < time(9, 30):
-        return {
-            "status": "WAIT",
-            "last_time": last_time,
-            "age_min": round(age, 1),
-            "reason": "15-minute opening range is not complete yet.",
-        }
-
-    close, high, low, volume = session.Close, session.High, session.Low, session.Volume
-    typical = (high + low + close) / 3.0
-    vwap = float((typical * volume).sum() / max(float(volume.sum()), 1.0))
-    ema9 = float(close.ewm(span=9, adjust=False).mean().iloc[-1])
-    ema20 = float(close.ewm(span=20, adjust=False).mean().iloc[-1])
-    prior_volume = volume.iloc[-21:-1]
-    average_volume = float(prior_volume.mean()) if len(prior_volume) else 0.0
-    volume_ratio = float(volume.iloc[-1] / average_volume) if average_volume > 0 else 0.0
-    price = float(close.iloc[-1])
-    opening_high = float(opening.High.max())
-    opening_low = float(opening.Low.min())
-    true_range = pd.concat(
-        [high - low, (high - close.shift()).abs(), (low - close.shift()).abs()], axis=1
-    ).max(axis=1)
-    atr = float(true_range.tail(14).mean())
-    above_vwap = price > vwap
-    trend_up = ema9 > ema20
-    breakout = price > opening_high
-    volume_confirmed = volume_ratio >= 1.5
-    bullish_candle = price > float(session.Open.iloc[-1])
-    score = (
-        (25 if above_vwap else 0)
-        + (20 if trend_up else 0)
-        + (25 if breakout else 0)
-        + (20 if volume_confirmed else 0)
-        + (10 if bullish_candle else 0)
-    )
-    actionable = above_vwap and trend_up and breakout and volume_confirmed and score >= 80 and atr > 0
-    stop = max(opening_low, price - 1.2 * atr)
-    if stop >= price:
-        stop = price - 1.2 * atr
-    risk = price - stop
-    return {
-        "status": "LONG SETUP" if actionable else "WATCH",
-        "score": int(score),
-        "price": round(price, 2),
-        "vwap": round(vwap, 2),
-        "ema9": round(ema9, 2),
-        "ema20": round(ema20, 2),
-        "opening_high": round(opening_high, 2),
-        "opening_low": round(opening_low, 2),
-        "volume_ratio": round(volume_ratio, 2),
-        "entry": round(price, 2),
-        "stop_loss": round(stop, 2),
-        "target1": round(price + risk, 2),
-        "target2": round(price + 2 * risk, 2),
-        "target3": round(price + 3 * risk, 2),
-        "last_time": last_time,
-        "age_min": round(age, 1),
-        "reason": "VWAP, EMA trend, opening-range breakout and relative volume aligned."
-        if actionable else "Wait: all four confirmations are not aligned.",
-    }
-
-
 progress, daily, error = load_trade_plan_candidates(500, 40, min_rr=0.0, max_rsi=100)
 if error:
     st.error(error)
@@ -122,7 +32,7 @@ if error:
 
 nse = daily[daily["exchange"].astype(str).str.upper().eq("NSE")].copy()
 nse["score"] = pd.to_numeric(nse.get("score"), errors="coerce").fillna(0)
-nse["volume_ratio"] = pd.to_numeric(nse.get("volume_ratio"), errors="coerce").fillna(0)
+nse["volume_ratio"] = pd.to_numeric(nse["volume_ratio"], errors="coerce").fillna(0) if "volume_ratio" in nse.columns else 0.0
 nse["price"] = pd.to_numeric(nse.get("price"), errors="coerce").fillna(0)
 nse["intraday_priority"] = nse["score"] + nse["volume_ratio"].clip(0, 5) * 3
 nse = nse[nse["price"] > 0].sort_values("intraday_priority", ascending=False).drop_duplicates("symbol").head(MAX_SYMBOLS)
