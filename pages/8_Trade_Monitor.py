@@ -51,7 +51,7 @@ if trades:
         ltp = st.number_input("Observed LTP ₹", min_value=0.01, value=float(selected.get("ltp", selected["entry"])), step=0.05)
         submitted = st.form_submit_button("Update trade status")
     if submitted:
-        result = update_trade_status(selected["entry"], selected["stop_loss"], [selected["target1"], selected["target2"], selected["target3"]], ltp, remaining_qty=selected.get("quantity"))
+        result = update_trade_status(selected["entry"], selected["stop_loss"], [selected["target1"], selected["target2"], selected["target3"]], ltp, remaining_qty=selected.get("quantity"), previous_targets_reached=selected.get("targets_reached", []))
         if str(result.get("status", "")).startswith("Invalid"):
             st.error(result["status"])
         else:
