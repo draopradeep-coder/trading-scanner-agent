@@ -47,7 +47,7 @@ def test_incomplete_current_minute_is_ignored():
     bars = make_bars()
     now = pd.Timestamp("2026-12-07 09:59:30", tz="Asia/Kolkata")
     result = evaluate_live_setup(bars, now)
-    assert result["status"] == "WAIT"
+    assert result["status"] == "WATCH"
     assert result["last_time"] == bars.index[-2]
 
 
