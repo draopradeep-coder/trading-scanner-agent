@@ -65,8 +65,7 @@ def render_live_suggestions():
         st.stop()
     
     if not market_open:
-        st.info("The NSE cash market is currently closed. The page will not turn old candles into live trade suggestions. Reopen this page during market hours and refresh.")
-        st.stop()
+        st.info("NSE is closed. Showing the latest candles returned by the public feed for context only. These are historical prices, not live quotes or trade signals.")
     
     rows = []
     failures = []
@@ -77,10 +76,24 @@ def render_live_suggestions():
                 symbol = futures[future]
                 try:
                     bars, meta = future.result()
-                    result = evaluate_live_setup(bars, pd.Timestamp.now(tz=IST))
+                    if market_open:
+                        result = evaluate_live_setup(bars, pd.Timestamp.now(tz=IST))
+                    elif bars is not None and not bars.empty:
+                        last_bar = bars.iloc[-1]
+                        last_time = bars.index[-1]
+                        age_hours = max(0.0, (now - last_time).total_seconds() / 3600.0)
+                        result = {
+                            "status": "HISTORICAL — MARKET CLOSED",
+                            "price": round(float(last_bar["Close"]), 2),
+                            "age_min": round(age_hours * 60.0, 1),
+                            "reason": "Last available provider candle; not a live price and not an entry signal.",
+                        }
+                    else:
+                        result = {"status": "NO DATA", "reason": "Provider returned no candles."}
                     result["symbol"] = symbol
                     result["feed_time"] = meta.get("last_bar_time")
                     result["source"] = meta.get("provider")
+                    result["bars_received"] = len(bars) if bars is not None else 0
                     rows.append(result)
                 except Exception as exc:
                     failures.append({"symbol": symbol, "reason": str(exc)})
@@ -92,13 +105,15 @@ def render_live_suggestions():
             st.dataframe(pd.DataFrame(failures), width="stretch", hide_index=True)
         st.stop()
     
-    status_order = {"LONG SETUP": 0, "WATCH": 1, "WAIT": 2, "STALE": 3, "NO LIVE DATA": 4, "NO DATA": 5}
+    status_order = {"LONG SETUP": 0, "WATCH": 1, "WAIT": 2, "STALE": 3, "NO LIVE DATA": 4, "HISTORICAL — MARKET CLOSED": 5, "NO DATA": 6}
     results["_order"] = results.status.map(status_order).fillna(9)
     results = results.sort_values(["_order", "score", "volume_ratio"], ascending=[True, False, False]).drop(columns="_order")
     setups = results[results.status.eq("LONG SETUP")]
     
-    st.subheader("Live strategy shortlist")
-    if setups.empty:
+    st.subheader("Intraday feed results" if market_open else "Latest available intraday snapshot — historical")
+    if not market_open:
+        st.caption("The values below are the last candles supplied by Yahoo Finance, with the provider timestamp shown per symbol. They may be delayed or incomplete. No trade setup is evaluated outside NSE market hours.")
+    if setups.empty and market_open:
         st.info("No stock currently meets every entry condition. This is intentional: the scanner will show WATCH rather than force a trade.")
     else:
         st.success(f"{len(setups)} candidate(s) currently pass the live strategy checks. These are research signals, not orders.")
