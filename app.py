@@ -574,6 +574,84 @@ def analyzer():
         awaiting("Uploaded completed-bar analysis", ["VWAP", "EMA 9/20", "ATR", "Volume ratio", "Reference levels"])
     footer()
 
+def nse_research():
+    from nse_mcp_client import SERVERS, list_server_tools, call_server_tool
+
+    begin("NSE MCP research", "Official NSE public data tools for informational and educational research only.")
+    st.warning(
+        "NSE states this service is not intended for real-time trading or investment advice. "
+        "This research panel is deliberately isolated from TraderPrp's scanner ratings, entry levels and trade plans."
+    )
+    server_key = st.radio(
+        "Data service",
+        ["bhavcopy", "cmmkt"],
+        format_func=lambda key: SERVERS[key]["label"],
+        horizontal=True,
+        key="nse_mcp_server",
+    )
+    st.caption(SERVERS[server_key]["freshness"])
+    if st.button("Connect / refresh tool catalogue", type="primary"):
+        try:
+            st.session_state["nse_mcp_catalog_" + server_key] = list_server_tools(server_key)
+            st.session_state["nse_mcp_catalog_error_" + server_key] = ""
+        except Exception as exc:
+            st.session_state["nse_mcp_catalog_error_" + server_key] = str(exc)[:500]
+    catalog_key = "nse_mcp_catalog_" + server_key
+    error_key = "nse_mcp_catalog_error_" + server_key
+    if st.session_state.get(error_key):
+        st.error("NSE connection failed: " + st.session_state[error_key])
+    tools = st.session_state.get(catalog_key, [])
+    if not tools:
+        st.info("Connect to discover the current tools and their exact input schemas. NSE availability can vary.")
+        footer()
+        return
+    st.success(f"Connected: {len(tools)} tools discovered from the selected official NSE endpoint.")
+    names = [item["name"] for item in tools]
+    chosen = st.selectbox("Read-only research tool", names, key="nse_mcp_tool_" + server_key)
+    selected = next(item for item in tools if item["name"] == chosen)
+    if selected.get("description"):
+        st.caption(selected["description"])
+    schema = selected.get("input_schema") or {}
+    st.code(json.dumps(schema, indent=2, ensure_ascii=False), language="json")
+    defaults = {
+        ("bhavcopy", "get_market_breadth"): {"date": ""},
+        ("bhavcopy", "get_top_movers"): {"date": "", "n": 10, "direction": "gain"},
+        ("bhavcopy", "get_top_by_volume"): {"date": "", "n": 10, "sortBy": "volume"},
+        ("cmmkt", "cm_get_stock_quote"): {"symbol": "RELIANCE"},
+        ("cmmkt", "nse_get_market_movers"): {"indexName": "", "limit": 10},
+    }
+    default_args = defaults.get((server_key, chosen), {})
+    args_text = st.text_area(
+        "Arguments (JSON object)",
+        value=json.dumps(default_args, indent=2),
+        height=120,
+        key="nse_mcp_args_" + server_key + "_" + chosen,
+    )
+    if st.button("Run research query", key="nse_mcp_run_" + server_key):
+        try:
+            arguments = json.loads(args_text or "{}")
+            if not isinstance(arguments, dict):
+                raise ValueError("Arguments must be a JSON object.")
+            with st.spinner("Requesting data from official NSE MCP..."):
+                response = call_server_tool(server_key, chosen, arguments)
+            st.session_state["nse_mcp_last_result"] = response
+            st.success("NSE returned a response.")
+        except Exception as exc:
+            st.error(f"Research request failed: {str(exc)[:600]}")
+    result = st.session_state.get("nse_mcp_last_result")
+    if result and result.get("tool") == chosen and result.get("server") == SERVERS[server_key]["label"]:
+        st.caption("Retrieved at (UTC): " + result.get("retrieved_at_utc", "unknown"))
+        data = result.get("data")
+        if isinstance(data, (dict, list)):
+            st.json(data)
+        else:
+            st.write(data)
+        with st.expander("Raw NSE response"):
+            st.code(result.get("raw_text", ""), language="text")
+    st.caption("NSE MCP results are not merged into scanner scores or trade recommendations.")
+    footer()
+
+
 def backtest():
     snap = begin("Backtest", "Historical results after costs. Not a forecast.")
     show_metrics(snap, "backtest", "Backtest results",
@@ -615,6 +693,7 @@ NAV = {
               ("swing", swing, "Swing plan", "📈"), ("recs", recs, "Recommendations", "⭐")],
     "My trades": [("monitor", monitor, "Trade monitor", "🎯"), ("watch", watch, "Priority watchlist", "📌")],
     "Market": [("breadth", breadth, "Market breadth", "📊"), ("sectors", sectors, "Sector rotation", "🔄"),
+               ("nse_research", nse_research, "NSE MCP research", "🌐"),
                ("analyzer", analyzer, "Intraday analyzer", "🔬"), ("backtest", backtest, "Backtest", "🧪")],
     "System": [("scanner", scanner, "Scanner", "📡"), ("universe", universe, "Stock universe", "📚"),
                ("excel", excel, "Excel utility", "📄")],
