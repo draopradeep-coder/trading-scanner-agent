@@ -330,9 +330,25 @@ def intraday():
                           chip("TARGET HIT", "up"), chip("STOP-LOSS HIT", "dn"), chip("SETUP INVALIDATED", "dn"),
                           chip("AVOID", "dn")]), unsafe_allow_html=True)
     st.caption("Confirmation needs live price, VWAP, opening range, volume and market direction.")
-    show_table(snap, "intraday", "Intraday candidates",
-               ["Symbol", "Exchange", "Stars", "Score", "Previous close", "Entry ref", "Stop-loss", "T1", "T2", "T3",
-                "Risk/reward", "ATR", "RSI", "Volume ratio", "Trend", "Setup", "Reason", "Risks"])
+    rows = (snap or {}).get("intraday", [])
+    if not rows:
+        awaiting("Intraday reference candidates", ["Symbol", "Exchange", "Stars", "Score", "Entry ref", "Stop-loss", "Targets"])
+        footer()
+        return
+    st.dataframe(pd.DataFrame(rows), hide_index=True)
+    pick = st.selectbox("Inspect intraday candidate", [r["Symbol"] for r in rows], key="intraday_pick")
+    row = next(r for r in rows if r["Symbol"] == pick)
+    stat_grid([("Rating", stars(row.get("Stars"))), ("Score", row.get("Score")),
+               ("Last daily close", row.get("Price")), ("Entry reference", row.get("Entry ref")),
+               ("Stop-loss", row.get("Stop-loss")), ("T1", row.get("T1")),
+               ("T2", row.get("T2")), ("T3", row.get("T3")),
+               ("Risk / reward", row.get("Risk/reward"))])
+    st.write(row.get("Reason", ""))
+    st.warning(row.get("Risks", "Daily-bar reference only; confirm live VWAP, opening range and volume."))
+    if st.button("Add candidate to paper Trade Monitor", key="add_intraday"):
+        ok, msg = add_trade(pick, float(row["Entry ref"]), 1, float(row["Stop-loss"]),
+                            float(row["T1"]), float(row["T2"]), float(row["T3"]))
+        (st.success if ok else st.info)(msg)
     footer()
 
 
