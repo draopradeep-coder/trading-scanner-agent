@@ -538,7 +538,8 @@ def monitor():
                 from trade_management import update_trade_status
                 status = update_trade_status(float(trade["entry"]), float(trade["stop_loss"]),
                     [float(trade["target1"]), float(trade["target2"]), float(trade["target3"])],
-                    float(ltp), remaining_qty=int(trade["quantity"]),\n                    previous_targets_reached=trade.get("targets_reached", []))
+                    float(ltp), remaining_qty=int(trade["quantity"]),
+                    previous_targets_reached=trade.get("targets_reached", []))
                 trades[idx].update(status)
                 trades[idx]["ltp"] = float(ltp)
                 _save_shared_trades(trades)
