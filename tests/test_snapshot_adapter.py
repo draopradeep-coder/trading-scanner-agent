@@ -1,0 +1,46 @@
+from snapshot_adapter import build_app_snapshot
+
+def _checkpoint():
+    return {
+        "data_source": "NSE+BSE official UDiFF bhavcopy",
+        "scan_date": "2026-12-04", "updated": "2026-12-04T17:39:15+05:30",
+        "scan_started_at": "2026-12-04T09:00:00+05:30", "universe_total": 3,
+        "records": {
+            "NSE:AAA": {"status": "analyzed", "result": {
+                "symbol": "AAA", "exchange": "NSE", "price": 100, "entry": 100,
+                "stop_loss": 95, "target1": 105, "target2": 110, "target3": 115,
+                "score": 86, "rsi14": 60, "atr14": 3, "volume_ratio": 1.8,
+                "breakout20": True, "trend_up": True, "data_date": "2026-12-04",
+                "quality_warnings": []}},
+            "BSE:BBB": {"status": "failed", "reason": "No history"},
+            "NSE:CCC": {"status": "analyzed", "result": {
+                "symbol": "CCC", "exchange": "NSE", "price": 50, "entry": 50,
+                "stop_loss": 47, "target1": 53, "target2": 56, "target3": 59,
+                "score": 58, "rsi14": 55, "atr14": 2, "volume_ratio": 1.0,
+                "breakout20": False, "trend_up": True, "data_date": "2026-12-04",
+                "quality_warnings": ["No breakout"]}},
+        },
+    }
+
+def test_adapter_maps_full_coverage_and_failures_without_hiding_valid_rows():
+    snap = build_app_snapshot(_checkpoint())
+    assert snap["scan_status"] == "complete"
+    assert snap["coverage"] == {"Universe": 3, "NSE stocks": 2, "BSE stocks": 1,
+                                "Analysed": 2, "Failed": 1, "Pending": 0}
+    assert [r["Symbol"] for r in snap["recommendations"]] == ["AAA", "CCC"]
+    assert snap["failures"][0]["Reason"] == "No history"
+
+def test_adapter_never_labels_eod_as_live():
+    assert build_app_snapshot(_checkpoint())["data_type"] == "official_eod"
+
+def test_adapter_rejects_unverified_sources():
+    data = _checkpoint()
+    data["data_source"] = "Yahoo Finance"
+    assert build_app_snapshot(data) is None
+
+def test_adapter_reports_pending_symbols():
+    data = _checkpoint()
+    data["universe_total"] = 4
+    snap = build_app_snapshot(data)
+    assert snap["scan_status"] == "partial"
+    assert snap["coverage"]["Pending"] == 1
