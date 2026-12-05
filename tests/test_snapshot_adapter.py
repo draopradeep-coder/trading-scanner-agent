@@ -32,6 +32,7 @@ def test_adapter_maps_full_coverage_and_failures_without_hiding_valid_rows():
     assert snap["breadth"]["Advancing"] == 1
     assert snap["breadth"]["Declining"] == 1
     assert snap["breadth"]["Unchanged"] == 0
+    assert snap["breadth"]["Stocks with change data"] == 2
     assert snap["recommendations"][0]["Previous close"] == 98
 
 def test_adapter_never_labels_eod_as_live():

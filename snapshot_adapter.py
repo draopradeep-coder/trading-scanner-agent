@@ -60,7 +60,7 @@ def build_app_snapshot(progress):
         analysed.append({
             "Symbol": symbol, "Exchange": exchange, "Stars": _stars(score), "Score": score,
             "Price": _num(result.get("price")), "Previous close": _num(result.get("previous_close")),
-            "Change %": _num(result.get("change_pct")),
+            "Change %": _num(result.get("change_pct"), default=None),
             "Above EMA 20": _num(result.get("price")) > _num(result.get("sma20")),
             "Above EMA 50": _num(result.get("price")) > _num(result.get("sma50")),
             "Trend": "UP" if trend else "NOT CONFIRMED", "RSI": _num(result.get("rsi14")),
@@ -73,13 +73,14 @@ def build_app_snapshot(progress):
         })
     analysed.sort(key=lambda r: (r["Score"], r["Breakout"], r["Volume ratio"]), reverse=True)
     # Breadth is computed from all successfully analysed stocks, not only candidates.
-    changes = [r["Change %"] for r in analysed]
+    changes = [r["Change %"] for r in analysed if r.get("Change %") is not None]
     advancing = sum(value > 0 for value in changes)
     declining = sum(value < 0 for value in changes)
     unchanged = sum(value == 0 for value in changes)
     ad_ratio = round(advancing / declining, 2) if declining else "—"
-    breadth_class = ("Positive" if ad_ratio != "—" and ad_ratio >= 1.5 else
-                     "Negative" if ad_ratio != "—" and ad_ratio <= 0.67 else "Mixed")
+    breadth_class = ("—" if not changes or not declining else
+                     "Positive" if ad_ratio >= 1.5 else
+                     "Negative" if ad_ratio <= 0.67 else "Mixed")
     total = max(int(_num(progress.get("universe_total"))), len(records))
     done = sum(1 for r in records.values() if isinstance(r, dict) and r.get("status") in ("analyzed", "failed"))
     pending = max(total-done, 0)
@@ -104,7 +105,7 @@ def build_app_snapshot(progress):
                     "A/D ratio": ad_ratio,
                     "Above EMA 20": sum(1 for r in analysed if r["Above EMA 20"]),
                     "Above EMA 50": sum(1 for r in analysed if r["Above EMA 50"]),
-                    "Stocks with valid data": analysed_count,
+                    "Stocks with valid data": len(analysed), "Stocks with change data": len(changes),
                     "Classification": breadth_class},
         "market": {}, "sectors": [], "analyzer": [], "backtest": {},
     }
