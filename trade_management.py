@@ -1,14 +1,21 @@
-def update_trade_status(entry, stop, targets, ltp, remaining_qty=None, stop_moved_to=None):
+def update_trade_status(entry, stop, targets, ltp, remaining_qty=None, stop_moved_to=None, previous_targets_reached=None):
     """Evaluate long cash-equity trade levels using supplied LTP (not live feed)."""
     try:
         entry, stop, ltp = float(entry), float(stop), float(ltp)
         targets = [float(x) for x in targets]
     except (TypeError, ValueError):
         return {"status":"Invalid inputs"}
-    if entry <= 0 or stop <= 0 or ltp <= 0 or stop >= entry or not targets:
+    if (entry <= 0 or stop <= 0 or ltp <= 0 or stop >= entry or len(targets) != 3
+            or any(t <= entry for t in targets)
+            or targets != sorted(targets)):
         return {"status":"Invalid trade geometry or price"}
     risk = entry-stop
-    hit_targets = [i+1 for i,t in enumerate(targets) if ltp >= t]
+    hit_now = {i+1 for i,t in enumerate(targets) if ltp >= t}
+    try:
+        prior = {int(x) for x in (previous_targets_reached or []) if int(x) in (1, 2, 3)}
+    except (TypeError, ValueError):
+        prior = set()
+    hit_targets = sorted(hit_now | prior)
     stop_hit = ltp <= stop
     if stop_hit:
         status = "STOP LOSS HIT"
@@ -31,6 +38,7 @@ def update_trade_status(entry, stop, targets, ltp, remaining_qty=None, stop_move
         "status":status,
         "ltp":round(ltp,2),
         "targets_reached":hit_targets,
+        "targets_reached_this_update":sorted(hit_now),
         "stop_loss":round(stop,2),
         "breakeven_stop_suggestion":breakeven,
         "atr_like_1R_trailing_reference":trailing,
