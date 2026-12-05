@@ -59,7 +59,8 @@ def build_app_snapshot(progress):
             reasons.append("Technical score from official EOD OHLCV")
         analysed.append({
             "Symbol": symbol, "Exchange": exchange, "Stars": _stars(score), "Score": score,
-            "Price": _num(result.get("price")), "Previous close": _num(result.get("price")),
+            "Price": _num(result.get("price")), "Previous close": _num(result.get("previous_close")),
+            "Change %": _num(result.get("change_pct")),
             "Above EMA 20": _num(result.get("price")) > _num(result.get("sma20")),
             "Above EMA 50": _num(result.get("price")) > _num(result.get("sma50")),
             "Trend": "UP" if trend else "NOT CONFIRMED", "RSI": _num(result.get("rsi14")),
@@ -71,6 +72,14 @@ def build_app_snapshot(progress):
             "Data time": result.get("data_date", progress.get("scan_date", "")),
         })
     analysed.sort(key=lambda r: (r["Score"], r["Breakout"], r["Volume ratio"]), reverse=True)
+    # Breadth is computed from all successfully analysed stocks, not only candidates.
+    changes = [r["Change %"] for r in analysed]
+    advancing = sum(value > 0 for value in changes)
+    declining = sum(value < 0 for value in changes)
+    unchanged = sum(value == 0 for value in changes)
+    ad_ratio = round(advancing / declining, 2) if declining else "—"
+    breadth_class = ("Positive" if ad_ratio != "—" and ad_ratio >= 1.5 else
+                     "Negative" if ad_ratio != "—" and ad_ratio <= 0.67 else "Mixed")
     total = max(int(_num(progress.get("universe_total"))), len(records))
     done = sum(1 for r in records.values() if isinstance(r, dict) and r.get("status") in ("analyzed", "failed"))
     pending = max(total-done, 0)
@@ -91,10 +100,12 @@ def build_app_snapshot(progress):
         "history": [{"Scan date": scan_date, "Started": progress.get("scan_started_at", ""),
                      "Finished": updated, "Analysed": analysed_count, "Failed": failed_count,
                      "Status": "Complete" if complete else "Partial"}],
-        "breadth": {"Above EMA 20": sum(1 for r in analysed if r["Above EMA 20"]),
+        "breadth": {"Advancing": advancing, "Declining": declining, "Unchanged": unchanged,
+                    "A/D ratio": ad_ratio,
+                    "Above EMA 20": sum(1 for r in analysed if r["Above EMA 20"]),
                     "Above EMA 50": sum(1 for r in analysed if r["Above EMA 50"]),
                     "Stocks with valid data": analysed_count,
-                    "Classification": "Calculated from available EOD trend fields"},
+                    "Classification": breadth_class},
         "market": {}, "sectors": [], "analyzer": [], "backtest": {},
     }
 
