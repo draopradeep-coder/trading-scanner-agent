@@ -44,7 +44,7 @@ nse = pd.concat([watchlist_rows, ranked_rows]).drop_duplicates("symbol").head(MA
 @st.fragment(run_every="60s")
 def render_live_suggestions():
     now = pd.Timestamp.now(tz=IST)
-    market_open = now.weekday() < 5 and time(9, 15) <= now.time() <= time(15, 30)
+    market_open = now.weekday() < 5 and time(9, 15) <= now.time() < time(15, 30)
     left, right = st.columns([3, 1])
     left.metric("Market session", "OPEN" if market_open else "CLOSED / OUTSIDE HOURS")
     right.metric("Live freshness limit", f"{MAX_LIVE_AGE_MINUTES} min")
