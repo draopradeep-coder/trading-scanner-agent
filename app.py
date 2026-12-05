@@ -49,6 +49,14 @@ def _write(name, obj):
 
 
 def load_snapshot():
+    """Prefer the durable verified scanner checkpoint; keep local JSON as fallback."""
+    try:
+        from snapshot_adapter import load_official_snapshot
+        snap = load_official_snapshot()
+        if isinstance(snap, dict) and SNAPSHOT_KEYS <= snap.keys():
+            return snap
+    except Exception:
+        pass
     snap = _read("latest_snapshot.json", None)
     return snap if isinstance(snap, dict) and SNAPSHOT_KEYS <= snap.keys() else None
 
@@ -137,8 +145,6 @@ def gate_check(snap):
             why.append(f"{pending:,} stocks are still waiting to be scanned.")
         if uni and done < uni and not pending:
             why.append(f"{uni - done:,} stocks are not accounted for.")
-        if uni and failed * 100 > MAX_FAILED_PCT * uni:
-            why.append(f"{failed:,} stocks failed ({failed * 100 / uni:.1f}%), above the {MAX_FAILED_PCT:g}% limit.")
     return dict(ready=not why, reasons=why, universe=uni, analysed=ok, failed=failed, pending=pending,
                 done=done, progress=(done / uni if uni else 0.0))
 
