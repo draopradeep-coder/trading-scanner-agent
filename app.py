@@ -337,37 +337,65 @@ def intraday():
 
 
 def swing():
-    snap = begin("Swing plan", "Multi-day to multi-week setups, separate from intraday")
+    snap = begin("Swing plan", "Ranked multi-day setups from official end-of-day data")
     if not gate(snap, "Swing picks"):
         return
-    show_table(snap, "swing", "Swing candidates",
-               ["Stock", "Stars", "Score", "Entry zone", "Stop-loss", "T1", "T2", "T3", "Holding period",
-                "Risk/reward", "Technical rationale", "Invalidation"])
+    rows = (snap or {}).get("swing", [])
+    if not rows:
+        awaiting("Swing candidates", ["Symbol", "Stars", "Entry ref", "Stop-loss", "T1", "T2", "T3"])
+        return
+    df = pd.DataFrame(rows)
+    st.dataframe(df, hide_index=True)
+    symbols = df["Symbol"].astype(str).tolist()
+    pick = st.selectbox("Inspect swing candidate", symbols, key="swing_pick")
+    row = next(r for r in rows if str(r.get("Symbol")) == pick)
+    stat_grid([("Rating", stars(row.get("Stars"))), ("Score", row.get("Score")),
+               ("Reference close", row.get("Price")), ("Entry reference", row.get("Entry ref")),
+               ("Stop-loss", row.get("Stop-loss")), ("T1", row.get("T1")),
+               ("T2", row.get("T2")), ("T3", row.get("T3")),
+               ("Risk / reward", row.get("Risk/reward"))])
+    st.write(row.get("Reason", ""))
+    st.warning(row.get("Risks", "Daily-bar reference only; verify current price and liquidity."))
+    if st.button("Add swing candidate to paper Trade Monitor", key="add_swing"):
+        ok, msg = add_trade(pick, float(row["Entry ref"]), 1, float(row["Stop-loss"]),
+                            float(row["T1"]), float(row["T2"]), float(row["T3"]))
+        (st.success if ok else st.info)(msg)
     footer()
-
 
 def recs():
-    snap = begin("Recommendations", "Ranked from the latest validated scan")
+    snap = begin("Recommendations", "Ranked NSE/BSE cash-equity setups from the latest validated scan")
     if not gate(snap, "Recommendations"):
         return
-    with st.expander("Filters"):
-        a, b = st.columns(2)
-        selected_stars = a.multiselect("Stars", [5, 4, 3, 2, 1], default=[5, 4])
+    with st.expander("Filters", expanded=True):
+        a, b, d = st.columns(3)
+        selected_stars = a.multiselect("Minimum rating pool", [5, 4, 3, 2, 1], default=[5, 4, 3])
         selected_exchanges = b.multiselect("Exchange", ["NSE", "BSE"], default=["NSE", "BSE"])
+        min_score = d.slider("Minimum score", 0, 100, 40, 5)
     rows = (snap or {}).get("recommendations", [])
     filtered = [r for r in rows if r.get("Stars") in selected_stars
-                and r.get("Exchange") in selected_exchanges]
-    if filtered:
-        st.dataframe(pd.DataFrame(filtered), hide_index=True)
-        st.caption(f"Showing {len(filtered)} matching recommendations from the latest validated EOD scan.")
-    else:
+                and r.get("Exchange") in selected_exchanges and _int(r.get("Score")) >= min_score]
+    if not filtered:
         st.info("No recommendations match the selected filters.")
+        return
+    st.dataframe(pd.DataFrame(filtered), hide_index=True)
+    pick = st.selectbox("Inspect a stock", [r["Symbol"] for r in filtered], key="recommendation_pick")
+    row = next(r for r in filtered if r["Symbol"] == pick)
+    stat_grid([("Rating", stars(row.get("Stars"))), ("Score", row.get("Score")),
+               ("Reference close", row.get("Price")), ("Entry", row.get("Entry ref")),
+               ("Stop-loss", row.get("Stop-loss")), ("T1", row.get("T1")),
+               ("T2", row.get("T2")), ("T3", row.get("T3")),
+               ("Risk / reward", row.get("Risk/reward"))])
+    st.write(row.get("Reason", ""))
+    st.warning(row.get("Risks", "Daily-bar reference only; verify current price and liquidity."))
+    if st.button("Add to paper Trade Monitor", key="add_recommendation"):
+        ok, msg = add_trade(pick, float(row["Entry ref"]), 1, float(row["Stop-loss"]),
+                            float(row["T1"]), float(row["T2"]), float(row["T3"]))
+        (st.success if ok else st.info)(msg)
     footer()
 
-
 def monitor():
-    begin("Trade monitor", "Tracks trades you enter. It does not place orders.")
-    with st.expander("Add a trade"):
+    begin("Trade monitor", "Paper tracking only. Update observed prices manually; no broker or live quote feed.")
+    with st.expander("Add a trade", expanded=False):
         with st.form("add_trade", clear_on_submit=True):
             sym = st.text_input("Symbol")
             a, b = st.columns(2)
@@ -380,25 +408,64 @@ def monitor():
             if st.form_submit_button("Add to monitor"):
                 ok, msg = add_trade(sym, entry, qty, sl, t1, t2, t3)
                 (st.success if ok else st.error)(msg)
-        st.caption("Optional partial-profit guide: 33% at T1, 33% at T2, 34% at T3.")
-    trades = [t for t in get_trades() if isinstance(t, dict) and {"id", "symbol", "entry", "qty", "sl"} <= t.keys()]
-    if not trades:
-        st.info("No trades yet. Add one above to track risk and targets.")
-    else:
-        st.warning("No live price feed. Profit/loss and target status stay blank until one is connected.")
-        df = pd.DataFrame(trades)
-        df["Risk exposure"] = ((df["entry"] - df["sl"]) * df["qty"]).round(2)
-        df["Latest price"], df["P&L"], df["Status"] = "n/a", "n/a", "Monitoring"
-        df = df.drop(columns=["id"]).rename(columns={"symbol": "Symbol", "entry": "Entry", "qty": "Qty",
-                                                     "sl": "Stop-loss", "t1": "T1", "t2": "T2", "t3": "T3",
-                                                     "opened": "Opened"})
-        st.dataframe(df, hide_index=True)
-        pick = st.selectbox("Remove a trade", [f"{t['symbol']} · {t['id']}" for t in trades])
-        if st.button("Remove"):
-            remove_trade(pick.split(" · ")[1])
+    trades = [t for t in get_trades() if isinstance(t, dict) and {"id", "symbol", "entry", "qty", "sl", "t1", "t2", "t3"} <= t.keys()]
+    a, b = st.columns(2)
+    a.download_button("Download trade backup", json.dumps(trades, indent=2).encode("utf-8"),
+                      "TraderPrp_Trade_Monitor_Backup.json", "application/json", disabled=not trades)
+    uploaded = b.file_uploader("Restore trade backup", type=["json"], key="trade_restore")
+    if uploaded is not None and st.button("Validate and restore backup"):
+        try:
+            restored = json.load(uploaded)
+            if not isinstance(restored, list):
+                raise ValueError("Backup must contain a list of trades.")
+            for t in restored:
+                errors = validate_trade(t.get("symbol", ""), float(t.get("entry", 0)),
+                                        int(t.get("qty", 0)), float(t.get("sl", 0)),
+                                        float(t.get("t1", 0)), float(t.get("t2", 0)), float(t.get("t3", 0)))
+                if errors:
+                    raise ValueError(f"{t.get('symbol', 'Unknown')}: {'; '.join(errors)}")
+                t["id"] = str(t.get("id") or uuid.uuid4().hex[:8])
+            if not _write("trades.json", restored):
+                raise OSError("App storage is not writable.")
+            st.success(f"Restored {len(restored)} paper trades.")
             st.rerun()
+        except Exception as exc:
+            st.error(f"Restore failed: {exc}")
+    if not trades:
+        st.info("No paper trades yet. Add a candidate from Intraday, Swing or Recommendations.")
+        footer()
+        return
+    df = pd.DataFrame(trades)
+    df["Risk exposure"] = ((df["entry"] - df["sl"]) * df["qty"]).round(2)
+    df = df.rename(columns={"symbol": "Symbol", "entry": "Entry", "qty": "Qty", "sl": "Stop-loss",
+                            "t1": "T1", "t2": "T2", "t3": "T3", "opened": "Opened"})
+    st.dataframe(df.drop(columns=["id"], errors="ignore"), hide_index=True)
+    labels = [f"{t['symbol']} · {t['id']}" for t in trades]
+    chosen = st.selectbox("Select trade to update", labels)
+    trade = next(t for t in trades if f"{t['symbol']} · {t['id']}" == chosen)
+    ltp = st.number_input("Observed LTP (₹)", min_value=0.0, value=float(trade.get("ltp", trade["entry"])),
+                          step=0.05, format="%.2f")
+    if st.button("Update observed price and status"):
+        if ltp <= 0:
+            st.error("Enter a valid observed price.")
+        else:
+            try:
+                from trade_management import update_trade_status
+                status = update_trade_status(float(trade["entry"]), float(trade["sl"]),
+                    [float(trade["t1"]), float(trade["t2"]), float(trade["t3"])],
+                    float(ltp), remaining_qty=int(trade["qty"]))
+                trade.update(status)
+                trade["ltp"] = float(ltp)
+                _write("trades.json", trades)
+                st.success(f"{trade['symbol']}: {status.get('status', 'updated')}")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Could not update trade: {exc}")
+    if st.button("Remove selected trade"):
+        remove_trade(trade["id"])
+        st.rerun()
+    st.warning("Price and status depend on the LTP you enter. Local Streamlit storage may reset on redeployment; download backups regularly.")
     footer()
-
 
 def watch():
     snap = begin("Priority watchlist", "Your focus stocks. Separate from scanner picks and ratings.")
@@ -434,16 +501,47 @@ def sectors():
 
 
 def analyzer():
-    snap = begin("Intraday analyzer", "Reads VWAP, opening range, volume and momentum during the session")
-    if not snap or snap["data_type"] != "live":
-        st.warning("Live feed not connected. The analyzer stays off rather than judge a setup on daily data.")
-    st.markdown(" ".join([chip("BULLISH CONTINUATION", "up"), chip("BULLISH BREAKOUT", "up"), chip("PULLBACK"),
-                          chip("SIDEWAYS"), chip("WEAKENING", "dn"), chip("EXIT / AVOID", "dn")]),
-                unsafe_allow_html=True)
-    show_table(snap, "analyzer", "Live setup readings",
-               ["Symbol", "State", "VWAP", "Opening range", "Volume spike", "Confirmation", "Reason", "Data type"])
+    snap = begin("Intraday analyzer", "Analyze completed intraday OHLCV bars; live feed is not connected")
+    st.warning("Upload completed intraday bars. This is a historical/bar-based analysis, not a live alert or order instruction.")
+    template = "Datetime,Open,High,Low,Close,Volume\\n"
+    st.download_button("Download CSV template", template.encode(), "TraderPrp_Intraday_Template.csv", "text/csv")
+    symbol = st.text_input("Cash-equity symbol", placeholder="RELIANCE").strip().upper()
+    interval = st.selectbox("Bar interval", ["1 minute", "3 minutes", "5 minutes", "10 minutes", "15 minutes", "30 minutes"])
+    uploaded = st.file_uploader("Upload completed-bar CSV", type=["csv"], key="app_intraday_csv")
+    if uploaded is not None:
+        try:
+            from intraday_signal_engine import scan_intraday_bars
+            bars = pd.read_csv(uploaded)
+            bars.columns = [str(x).strip() for x in bars.columns]
+            lookup = {x.lower(): x for x in bars.columns}
+            time_col = next((lookup[x] for x in ("datetime", "timestamp", "date") if x in lookup), None)
+            if not time_col:
+                st.error("CSV needs a Datetime, Timestamp or Date column.")
+                return
+            bars = bars.rename(columns={time_col: "Datetime"})
+            bars["Datetime"] = pd.to_datetime(bars["Datetime"], errors="coerce")
+            bars = bars.dropna(subset=["Datetime"]).drop_duplicates("Datetime").sort_values("Datetime").set_index("Datetime")
+            rename = {lookup[x.lower()]: x for x in ("Open", "High", "Low", "Close", "Volume") if x.lower() in lookup}
+            bars = bars.rename(columns=rename)
+            result = scan_intraday_bars(bars)
+            if result.get("status") != "analyzed":
+                st.error(result.get("reason", result.get("status", "Analysis unavailable")))
+                return
+            st.subheader(f"{symbol or 'Selected stock'} · {result['signal']}")
+            stat_grid([("Score", f"{result['score']}/100"), ("Last close", f"₹{result['price']:.2f}"),
+                       ("VWAP", f"₹{result['vwap']:.2f}"), ("EMA 9", f"₹{result['ema9']:.2f}"),
+                       ("EMA 20", f"₹{result['ema20']:.2f}"), ("Volume ratio", f"{result['volume_ratio']:.2f}x"),
+                       ("Reference SL", result.get("stop_loss")), ("T1", result.get("target1")),
+                       ("T2", result.get("target2")), ("T3", result.get("target3"))])
+            for warning in result.get("warnings", []):
+                st.caption("Note: " + warning)
+            st.download_button("Download analysis JSON", json.dumps({"symbol": symbol, "interval": interval, **result}, indent=2).encode(),
+                               "TraderPrp_Intraday_Analysis.json", "application/json")
+        except Exception as exc:
+            st.error(f"CSV validation or analysis failed: {exc}")
+    else:
+        awaiting("Uploaded completed-bar analysis", ["VWAP", "EMA 9/20", "ATR", "Volume ratio", "Reference levels"])
     footer()
-
 
 def backtest():
     snap = begin("Backtest", "Historical results after costs. Not a forecast.")
