@@ -167,9 +167,13 @@ def _scan_one_status(row, market_history):
         if not breakout:
             quality_warnings.append("Awaiting close above prior 20-session high for breakout confirmation")
 
+        previous_close = float(close.iloc[-2])
+        change_pct = (price / previous_close - 1) * 100 if previous_close > 0 else 0.0
+
         result = {
             "symbol": symbol, "exchange": exchange, "ticker": f"{exchange}:{symbol}",
-            "price": round(price, 2), "rsi14": round(rsi, 1), "atr14": round(atr, 2),
+            "price": round(price, 2), "previous_close": round(previous_close, 2),
+            "change_pct": round(change_pct, 2), "rsi14": round(rsi, 1), "atr14": round(atr, 2),
             "volume_ratio": round(volratio, 2), "sma20": round(sma20, 2),
             "sma50": round(sma50, 2), "breakout20": bool(breakout), "trend_up": bool(trend),
             "score": score, "tier": _tier(score), "entry": round(entry, 2),
