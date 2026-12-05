@@ -67,3 +67,13 @@ def test_invalid_ohlc_rows_are_removed():
         bars, pd.Timestamp("2026-12-07 10:00", tz="Asia/Kolkata")
     )
     assert result["status"] != "LONG SETUP"
+
+
+def test_outside_market_hours_cannot_generate_setup():
+    bars = make_bars()
+    after_close = pd.Timestamp("2026-12-07 15:31", tz="Asia/Kolkata")
+    before_open = pd.Timestamp("2026-12-07 09:14", tz="Asia/Kolkata")
+    weekend = pd.Timestamp("2026-12-12 10:00", tz="Asia/Kolkata")
+    assert evaluate_live_setup(bars, after_close)["status"] == "OUTSIDE SESSION"
+    assert evaluate_live_setup(bars, before_open)["status"] == "OUTSIDE SESSION"
+    assert evaluate_live_setup(bars, weekend)["status"] == "OUTSIDE SESSION"
