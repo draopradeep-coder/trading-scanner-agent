@@ -131,8 +131,17 @@ def gate_check(snap):
     ok, failed, pending = _int(c.get("Analysed")), _int(c.get("Failed")), _int(c.get("Pending"))
     done, why = ok + failed, []
     if snap is None:
-        why.append("No scan has run yet. The scanner is not connected in this version.")
+        why.append("No verified official exchange scanner checkpoint is available.")
     else:
+        try:
+            from datetime import datetime
+            from zoneinfo import ZoneInfo
+            from trade_plan_helpers import _is_latest_completed_session
+            today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+            if not _is_latest_completed_session(snap.get("scan_date"), today):
+                why.append("Saved scan is not from the latest completed trading session. Refresh the official scan before using picks.")
+        except Exception:
+            why.append("Could not verify scan freshness. Picks remain locked.")
         if not uni:
             why.append("Stock universe is not loaded.")
         if uni and not nse:
