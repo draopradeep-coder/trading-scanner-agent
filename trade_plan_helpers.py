@@ -6,7 +6,7 @@ from scanner_engine import load_progress
 import json
 import requests
 import streamlit as st
-from universe import load_full_universe
+from universe import fetch_bse_universe, load_full_universe
 
 
 def _normalize_security_code(value):
@@ -20,18 +20,20 @@ def _normalize_security_code(value):
 @st.cache_data(ttl=86400, show_spinner=False)
 def _company_name_map():
     """Build an exchange-qualified lookup from the NSE/BSE security master."""
-    universe, _warnings = load_full_universe()
+    # Load BSE independently. The combined NSE+BSE loader can fail as a whole
+    # when either exchange is temporarily unavailable, which previously caused
+    # every BSE name lookup to silently fall back to its numeric scrip code.
+    bse = fetch_bse_universe()
     names = {}
-    for row in universe.to_dict("records"):
-        exchange = str(row.get("exchange", "")).strip().upper()
+    for row in bse.to_dict("records"):
         symbol = _normalize_security_code(row.get("symbol", ""))
         name = str(row.get("name", "")).strip()
-        if not exchange or not symbol or not name or name.lower() in ("nan", "none", "null"):
+        if not symbol or not name or name.lower() in ("nan", "none", "null"):
             continue
-        # Never store a numeric code as its own company name.
-        if name.replace(".", "", 1).isdigit():
+        # Reject numeric labels and symbol/code echoes, never call those a name.
+        if name.replace(".", "", 1).isdigit() or _normalize_security_code(name) == symbol:
             continue
-        names[(exchange, symbol)] = name
+        names[("BSE", symbol)] = name
     return names
 
 
