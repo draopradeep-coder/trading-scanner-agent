@@ -52,3 +52,28 @@ def test_unresolved_bse_code_is_labelled_not_misrepresented_as_company_name(monk
         pd.DataFrame([{"symbol": "544275", "exchange": "BSE"}])
     )
     assert result.loc[0, "company_name"] == "Name unavailable (544275)"
+
+
+
+def test_bse_name_map_does_not_depend_on_combined_nse_universe(monkeypatch):
+    import pandas as pd
+    import trade_plan_helpers
+
+    monkeypatch.setattr(
+        trade_plan_helpers,
+        "fetch_bse_universe",
+        lambda: pd.DataFrame([
+            {"exchange": "BSE", "symbol": "544275", "name": "Issuer Example Limited"},
+            {"exchange": "BSE", "symbol": "544664", "name": "544664"},
+        ]),
+    )
+    monkeypatch.setattr(
+        trade_plan_helpers,
+        "_fetch_bse_fyers_master",
+        lambda: pd.DataFrame([
+            {"exchange": "BSE", "symbol": "544664", "name": "Second Example Limited"},
+        ]),
+    )
+    names = trade_plan_helpers._company_name_map()
+    assert names[("BSE", "544275")] == "Issuer Example Limited"
+    assert names[("BSE", "544664")] == "Second Example Limited"
