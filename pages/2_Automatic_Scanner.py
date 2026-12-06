@@ -304,6 +304,25 @@ candidates=st.session_state.get("scan_candidates")
 if candidates is None and progress:
     candidates=pd.DataFrame([x.get("result") for x in progress.get("records",{}).values() if x.get("status")=="analyzed" and x.get("candidate") and x.get("result")])
 if candidates is not None and not candidates.empty:
+    # Resolve BSE numeric scrip codes from the same security master already loaded
+    # above; avoid a second network request that may fail on Streamlit Cloud.
+    name_lookup = {}
+    for security in universe.to_dict("records"):
+        key = (
+            str(security.get("exchange", "")).strip().upper(),
+            str(security.get("symbol", "")).strip().upper().removesuffix(".NS").removesuffix(".BO").removesuffix(".0"),
+        )
+        label = str(security.get("name", "")).strip()
+        if key[0] and key[1] and label and label.lower() not in ("nan", "none"):
+            name_lookup[key] = label
+    candidates = candidates.copy()
+    candidates["company_name"] = candidates.apply(
+        lambda row: name_lookup.get((
+            str(row.get("exchange", "")).strip().upper(),
+            str(row.get("symbol", "")).strip().upper().removesuffix(".NS").removesuffix(".BO").removesuffix(".0"),
+        ), str(row.get("symbol", ""))),
+        axis=1,
+    )
     if "tier" not in candidates.columns:
         candidates["tier"]=candidates["score"].apply(lambda x:"A+" if x>=85 else "A" if x>=70 else "B" if x>=55 else "C")
     candidates=candidates.sort_values(["score","volume_ratio"],ascending=False).reset_index(drop=True)
@@ -346,7 +365,7 @@ if candidates is not None and not candidates.empty:
     view["plan_status"] = view.apply(lambda r: "WATCH - confirm breakout/volume" if r["tier"] in ["A+","A"] and not r.get("quality_warnings",[]) else "WATCH - caution / confirmation required",axis=1)
     st.caption("Share quantity is capped by both the selected risk budget and available capital (single-stock illustrative sizing).")
     st.metric("Candidates shown",len(view))
-    columns=["symbol","exchange","tier","score","price","entry","stop_loss","target1","target2","target3","risk_per_share","suggested_qty","capital_required","actual_risk","profit_T1","profit_T2","profit_T3","reward_risk_T1","plan_status","quality_warnings","rsi14","volume_ratio"]
+    columns=["company_name","symbol","exchange","tier","score","price","entry","stop_loss","target1","target2","target3","risk_per_share","suggested_qty","capital_required","actual_risk","profit_T1","profit_T2","profit_T3","reward_risk_T1","plan_status","quality_warnings","rsi14","volume_ratio"]
     st.dataframe(view[[x for x in columns if x in view.columns]],use_container_width=True,hide_index=True)
     st.subheader("Why Was This Stock Selected?")
     if not view.empty:
