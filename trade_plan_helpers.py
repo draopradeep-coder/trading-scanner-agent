@@ -6,7 +6,7 @@ from scanner_engine import load_progress
 import json
 import requests
 import streamlit as st
-from universe import fetch_bse_universe, load_full_universe
+from universe import fetch_bse_universe, _fetch_bse_fyers_master
 
 
 def _normalize_security_code(value):
@@ -34,6 +34,20 @@ def _company_name_map():
         if name.replace(".", "", 1).isdigit() or _normalize_security_code(name) == symbol:
             continue
         names[("BSE", symbol)] = name
+
+    # The BSE list endpoint may provide a trading symbol instead of the full
+    # issuer name. Fill only missing mappings from FYERS' public descriptive
+    # field (symDetails); retain BSE's own issuer names when available.
+    try:
+        fyers = _fetch_bse_fyers_master()
+        for row in fyers.to_dict("records"):
+            symbol = _normalize_security_code(row.get("symbol", ""))
+            name = str(row.get("name", "")).strip()
+            if (symbol and name and not name.replace(".", "", 1).isdigit()
+                    and _normalize_security_code(name) != symbol):
+                names.setdefault(("BSE", symbol), name)
+    except Exception:
+        pass
     return names
 
 
