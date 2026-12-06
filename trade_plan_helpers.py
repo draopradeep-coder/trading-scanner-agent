@@ -5,6 +5,39 @@ import pandas as pd
 from scanner_engine import load_progress
 import json
 import requests
+import streamlit as st
+from universe import load_full_universe
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def _company_name_map():
+    \"\"\"Load official NSE/BSE security-master names, keyed by exchange and code.\"\"\"
+    universe, _warnings = load_full_universe()
+    names = {}
+    for row in universe.itertuples(index=False):
+        exchange = str(getattr(row, \"exchange\", \"\")).strip().upper()
+        symbol = str(getattr(row, \"symbol\", \"\")).strip().upper()
+        name = str(getattr(row, \"name\", \"\")).strip()
+        if exchange and symbol and name and name.lower() not in (\"nan\", \"none\"):
+            names[(exchange, symbol)] = name
+    return names
+
+
+def _attach_company_names(frame):
+    \"\"\"Add company names without changing the canonical exchange ticker/code.\"\"\"
+    result = frame.copy()
+    try:
+        names = _company_name_map()
+        result[\"company_name\"] = result.apply(
+            lambda row: names.get((str(row.get(\"exchange\", \"\")).upper(), str(row.get(\"symbol\", \"\")).upper()), \"\"),
+            axis=1,
+        )
+    except Exception:
+        result[\"company_name\"] = \"\"
+    result[\"company_name\"] = result[\"company_name\"].where(
+        result[\"company_name\"].astype(str).str.strip().ne(\"\"), result[\"symbol\"].astype(str)
+    )
+    return result
 
 REMOTE_STATE_URL = "https://raw.githubusercontent.com/draopradeep-coder/trading-scanner-agent/scanner-state/scanner_progress.json"
 OFFICIAL_SOURCE = "NSE+BSE official UDiFF bhavcopy"
@@ -124,4 +157,4 @@ def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
     sort_cols = [c for c in ["score", "breakout20", "volume_ratio", "trend_up"] if c in df.columns]
     if sort_cols:
         df = df.sort_values(sort_cols, ascending=[False] * len(sort_cols))
-    return progress, df.head(max(1, int(limit))).copy(), None
+    return progress, _attach_company_names(df.head(max(1, int(limit)))), None
