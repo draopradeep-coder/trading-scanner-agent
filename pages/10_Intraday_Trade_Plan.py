@@ -37,8 +37,8 @@ nse["price"] = pd.to_numeric(nse.get("price"), errors="coerce").fillna(0)
 nse["intraday_priority"] = (
     nse["score"]
     + nse["volume_ratio"].clip(0, 5) * 3
-    + pd.to_numeric(nse.get("breakout20", 0), errors="coerce").fillna(0) * 5
-    + pd.to_numeric(nse.get("trend_up", 0), errors="coerce").fillna(0) * 5
+    + pd.to_numeric(nse["breakout20"] if "breakout20" in nse.columns else pd.Series(0, index=nse.index), errors="coerce").fillna(0) * 5
+    + pd.to_numeric(nse["trend_up"] if "trend_up" in nse.columns else pd.Series(0, index=nse.index), errors="coerce").fillna(0) * 5
 )
 nse = nse[nse["price"] > 0].drop_duplicates("symbol").copy()
 # Keep only the strongest daily-screen candidates; live candle rules still decide
