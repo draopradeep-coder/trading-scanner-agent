@@ -41,6 +41,11 @@ nse["intraday_priority"] = (
     + pd.to_numeric(nse["trend_up"] if "trend_up" in nse.columns else pd.Series(0, index=nse.index), errors="coerce").fillna(0) * 5
 )
 nse = nse[nse["price"] > 0].drop_duplicates("symbol").copy()
+if "company_name" not in nse.columns:
+    nse["company_name"] = nse["symbol"].astype(str)
+nse["company_name"] = nse["company_name"].fillna("").astype(str).str.strip()
+nse.loc[nse["company_name"].eq(""), "company_name"] = nse.loc[nse["company_name"].eq(""), "symbol"].astype(str)
+company_names = dict(zip(nse["symbol"].astype(str), nse["company_name"].astype(str)))
 # Keep only the strongest daily-screen candidates; live candle rules still decide
 # whether any of these qualify as an actionable intraday setup.
 nse = nse.sort_values(["intraday_priority", "score", "volume_ratio"], ascending=False).head(MAX_SYMBOLS)
@@ -95,6 +100,7 @@ def render_live_suggestions():
                     else:
                         result = {"status": "NO DATA", "reason": "Provider returned no candles."}
                     result["symbol"] = symbol
+                    result["company_name"] = company_names.get(symbol, symbol)
                     result["feed_time"] = meta.get("last_bar_time")
                     result["source"] = meta.get("provider")
                     result["bars_received"] = len(bars) if bars is not None else 0
@@ -122,7 +128,7 @@ def render_live_suggestions():
     else:
         st.success(f"{len(setups)} candidate(s) currently pass the live strategy checks. These are research signals, not orders.")
     
-    columns = ["symbol", "status", "score", "price", "vwap", "opening_high", "volume_ratio", "entry", "stop_loss", "target1", "target2", "target3", "age_min", "feed_time", "reason"]
+    columns = ["company_name", "symbol", "status", "score", "price", "vwap", "opening_high", "volume_ratio", "entry", "stop_loss", "target1", "target2", "target3", "age_min", "feed_time", "reason"]
     st.dataframe(results[[column for column in columns if column in results.columns]], width="stretch", hide_index=True)
     
     st.subheader("Top 20 shortlist · quality filters")
@@ -137,7 +143,7 @@ def render_live_suggestions():
     )
     
     if not setups.empty:
-        pick = st.selectbox("Select a confirmed paper-trade candidate", setups.symbol.tolist())
+        pick = st.selectbox("Select a confirmed paper-trade candidate", setups.symbol.tolist(), format_func=lambda code: f"{company_names.get(str(code), str(code))} ({code})")
         selected = setups[setups.symbol.eq(pick)].iloc[0]
         a, b, c, d, e = st.columns(5)
         a.metric("Entry reference", f"₹{selected.entry:,.2f}")
