@@ -11,31 +11,31 @@ from universe import load_full_universe
 
 @st.cache_data(ttl=86400, show_spinner=False)
 def _company_name_map():
-    \"\"\"Load official NSE/BSE security-master names, keyed by exchange and code.\"\"\"
+    """Load official NSE/BSE security-master names, keyed by exchange and code."""
     universe, _warnings = load_full_universe()
     names = {}
     for row in universe.itertuples(index=False):
-        exchange = str(getattr(row, \"exchange\", \"\")).strip().upper()
-        symbol = str(getattr(row, \"symbol\", \"\")).strip().upper()
-        name = str(getattr(row, \"name\", \"\")).strip()
-        if exchange and symbol and name and name.lower() not in (\"nan\", \"none\"):
+        exchange = str(getattr(row, "exchange", "")).strip().upper()
+        symbol = str(getattr(row, "symbol", "")).strip().upper()
+        name = str(getattr(row, "name", "")).strip()
+        if exchange and symbol and name and name.lower() not in ("nan", "none"):
             names[(exchange, symbol)] = name
     return names
 
 
 def _attach_company_names(frame):
-    \"\"\"Add company names without changing the canonical exchange ticker/code.\"\"\"
+    """Add company names without changing the canonical exchange ticker/code."""
     result = frame.copy()
     try:
         names = _company_name_map()
-        result[\"company_name\"] = result.apply(
-            lambda row: names.get((str(row.get(\"exchange\", \"\")).upper(), str(row.get(\"symbol\", \"\")).upper()), \"\"),
+        result["company_name"] = result.apply(
+            lambda row: names.get((str(row.get("exchange", "")).upper(), str(row.get("symbol", "")).upper()), ""),
             axis=1,
         )
     except Exception:
-        result[\"company_name\"] = \"\"
-    result[\"company_name\"] = result[\"company_name\"].where(
-        result[\"company_name\"].astype(str).str.strip().ne(\"\"), result[\"symbol\"].astype(str)
+        result["company_name"] = ""
+    result["company_name"] = result["company_name"].where(
+        result["company_name"].astype(str).str.strip().ne(""), result["symbol"].astype(str)
     )
     return result
 
