@@ -3,6 +3,7 @@ import streamlit as st
 from scanner_engine import load_progress
 from trade_management import update_trade_status
 from trade_monitor_store import load_saved_trades, save_trade_rows
+from trade_plan_helpers import _attach_company_names
 from datetime import date
 
 st.set_page_config(page_title="TraderPrp | Next Session Plan", page_icon="🗓️", layout="wide")
@@ -23,7 +24,7 @@ if not rows:
     st.info("The saved scan has no qualifying candidates yet. Scan more stocks and refresh this page.")
     st.stop()
 
-df = pd.DataFrame(rows)
+df = _attach_company_names(pd.DataFrame(rows))
 required = ["symbol", "exchange", "price", "entry", "stop_loss", "target1", "target2", "target3", "score"]
 missing = [c for c in required if c not in df.columns]
 if missing:
@@ -55,7 +56,7 @@ swing, intraday = st.tabs(["Swing trade plans", "Intraday watchlist"])
 with swing:
     st.subheader("Ranked swing / momentum plans")
     st.caption("Entry is the latest scanned daily close reference. Stop and targets are the scanner's ATR-based levels.")
-    cols = ["symbol", "exchange", "tier", "score", "price", "entry", "stop_loss", "target1", "target2", "target3", "rr_t1", "rr_t2", "rr_t3", "volume_ratio", "rsi14", "quality_warnings"]
+    cols = ["company_name", "symbol", "exchange", "tier", "score", "price", "entry", "stop_loss", "target1", "target2", "target3", "rr_t1", "rr_t2", "rr_t3", "volume_ratio", "rsi14", "quality_warnings"]
     st.dataframe(df[[c for c in cols if c in df.columns]], use_container_width=True, hide_index=True)
     pick = st.selectbox("Select a stock to review / add to paper monitor", df["symbol"].astype(str).tolist())
     row = df[df["symbol"].astype(str) == pick].iloc[0]
@@ -99,7 +100,7 @@ with intraday:
     intraday_df = df.head(15).copy()
     intraday_df["Monday check"] = "Observe first 15–30 min; require price above VWAP and opening-range high with supportive volume"
     intraday_df["invalid_if"] = "Gap below stop, weak volume, failed breakout, or broad-market deterioration"
-    st.dataframe(intraday_df[["symbol", "exchange", "score", "price", "entry", "stop_loss", "target1", "Monday check", "invalid_if"]], use_container_width=True, hide_index=True)
+    st.dataframe(intraday_df[["company_name", "symbol", "exchange", "score", "price", "entry", "stop_loss", "target1", "Monday check", "invalid_if"]], use_container_width=True, hide_index=True)
 
 st.subheader("Paper-trading workflow")
 st.markdown("1. Review the market regime and breadth.  2. Confirm the stock's Monday price action and liquidity.  3. Add only valid plans to Trade Monitor.  4. Enter the observed LTP manually and record exit/partial-booking decisions.")
