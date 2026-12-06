@@ -25,3 +25,30 @@ def test_two_sessions_old_data_is_rejected_on_weekday():
 
 def test_future_scan_date_is_rejected():
     assert not _is_latest_completed_session("2026-12-08", date(2026, 12, 7))
+
+
+
+def test_bse_numeric_scrip_code_resolves_to_company_name(monkeypatch):
+    import pandas as pd
+    import trade_plan_helpers
+
+    monkeypatch.setattr(
+        trade_plan_helpers,
+        "_company_name_map",
+        lambda: {("BSE", "544275"): "Example Industries Limited"},
+    )
+    result = trade_plan_helpers._attach_company_names(
+        pd.DataFrame([{"symbol": 544275.0, "exchange": "BSE"}])
+    )
+    assert result.loc[0, "company_name"] == "Example Industries Limited"
+
+
+def test_unresolved_bse_code_is_labelled_not_misrepresented_as_company_name(monkeypatch):
+    import pandas as pd
+    import trade_plan_helpers
+
+    monkeypatch.setattr(trade_plan_helpers, "_company_name_map", lambda: {})
+    result = trade_plan_helpers._attach_company_names(
+        pd.DataFrame([{"symbol": "544275", "exchange": "BSE"}])
+    )
+    assert result.loc[0, "company_name"] == "Name unavailable (544275)"
