@@ -3,6 +3,7 @@ import streamlit as st
 import pandas as pd
 from trade_management import update_trade_status
 from trade_monitor_store import load_saved_trades, save_trade_rows
+from trade_plan_helpers import _attach_company_names
 
 st.set_page_config(page_title="TraderPrp | Trade Monitor", page_icon="📋", layout="wide")
 st.title("📋 Trade Monitor")
@@ -29,7 +30,7 @@ with st.expander("Backup / restore", expanded=False):
             st.error(f"Restore failed: {exc}")
 
 if trades:
-    df = pd.DataFrame(trades)
+    df = _attach_company_names(pd.DataFrame(trades))
     total = len(trades)
     active = sum(str(x.get("status", "IN TRADE")) == "IN TRADE" for x in trades)
     targets = sum("TARGET" in str(x.get("status", "")) for x in trades)
@@ -40,10 +41,10 @@ if trades:
     c.metric("Target reached", targets)
     d.metric("Stop reached", stopped)
     st.subheader("Open / recent paper trades")
-    display = ["symbol", "exchange", "source", "entry", "ltp", "stop_loss", "target1", "target2", "target3", "quantity", "status", "targets_reached", "action_guidance"]
+    display = ["company_name", "symbol", "exchange", "source", "entry", "ltp", "stop_loss", "target1", "target2", "target3", "quantity", "status", "targets_reached", "action_guidance"]
     st.dataframe(df[[x for x in display if x in df.columns]], use_container_width=True, hide_index=True)
 
-    labels = [f"{i + 1}. {x.get('symbol', 'UNKNOWN')} · {x.get('exchange', '')} · Entry ₹{float(x.get('entry', 0)):.2f}" for i, x in enumerate(trades)]
+    labels = [f"{i + 1}. {x.get('company_name') or x.get('symbol', 'UNKNOWN')} ({x.get('symbol', 'UNKNOWN')}) · {x.get('exchange', '')} · Entry ₹{float(x.get('entry', 0)):.2f}" for i, x in enumerate(df.to_dict("records"))]
     selected_label = st.selectbox("Select a trade to update its manually observed LTP", labels)
     idx = labels.index(selected_label)
     selected = trades[idx]
