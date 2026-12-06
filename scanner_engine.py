@@ -171,7 +171,7 @@ def _scan_one_status(row, market_history):
         change_pct = (price / previous_close - 1) * 100 if previous_close > 0 else 0.0
 
         result = {
-            "symbol": symbol, "exchange": exchange, "ticker": f"{exchange}:{symbol}",
+            "symbol": symbol, "exchange": exchange, "company_name": str(row.get("name", "")).strip(), "ticker": f"{exchange}:{symbol}",
             "price": round(price, 2), "previous_close": round(previous_close, 2),
             "change_pct": round(change_pct, 2), "rsi14": round(rsi, 1), "atr14": round(atr, 2),
             "volume_ratio": round(volratio, 2), "sma20": round(sma20, 2),
