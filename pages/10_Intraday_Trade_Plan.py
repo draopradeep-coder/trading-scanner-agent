@@ -16,7 +16,7 @@ st.caption("NSE cash equities · 1-minute candles · VWAP + 15-minute opening ra
 
 IST = "Asia/Kolkata"
 MAX_LIVE_AGE_MINUTES = 5
-MAX_SYMBOLS = 100
+MAX_SYMBOLS = 20
 
 
 @st.cache_data(ttl=45, show_spinner=False)
@@ -24,7 +24,7 @@ def cached_intraday(symbol):
     return fetch_intraday_bars(symbol, "NSE")
 
 
-progress, daily, error = load_trade_plan_candidates(5000, 40, min_rr=0.0, max_rsi=100)
+progress, daily, error = load_trade_plan_candidates(5000, 55, min_rr=1.5, max_rsi=75)
 if error:
     st.error(error)
     st.info("The live intraday shortlist uses the latest valid exchange scan to select liquid NSE cash-equity candidates. No stale daily recommendations are shown.")
@@ -34,12 +34,16 @@ nse = daily[daily["exchange"].astype(str).str.upper().eq("NSE")].copy()
 nse["score"] = pd.to_numeric(nse.get("score"), errors="coerce").fillna(0)
 nse["volume_ratio"] = pd.to_numeric(nse["volume_ratio"], errors="coerce").fillna(0) if "volume_ratio" in nse.columns else 0.0
 nse["price"] = pd.to_numeric(nse.get("price"), errors="coerce").fillna(0)
-nse["intraday_priority"] = nse["score"] + nse["volume_ratio"].clip(0, 5) * 3
+nse["intraday_priority"] = (
+    nse["score"]
+    + nse["volume_ratio"].clip(0, 5) * 3
+    + pd.to_numeric(nse.get("breakout20", 0), errors="coerce").fillna(0) * 5
+    + pd.to_numeric(nse.get("trend_up", 0), errors="coerce").fillna(0) * 5
+)
 nse = nse[nse["price"] > 0].drop_duplicates("symbol").copy()
-priority_watchlist = ["FORTIS", "CYIENT", "NETWEB"]
-watchlist_rows = nse[nse["symbol"].astype(str).str.upper().isin(priority_watchlist)]
-ranked_rows = nse[~nse.index.isin(watchlist_rows.index)].sort_values("intraday_priority", ascending=False)
-nse = pd.concat([watchlist_rows, ranked_rows]).drop_duplicates("symbol").head(MAX_SYMBOLS)
+# Keep only the strongest daily-screen candidates; live candle rules still decide
+# whether any of these qualify as an actionable intraday setup.
+nse = nse.sort_values(["intraday_priority", "score", "volume_ratio"], ascending=False).head(MAX_SYMBOLS)
 
 @st.fragment(run_every="60s")
 def render_live_suggestions():
@@ -54,7 +58,7 @@ def render_live_suggestions():
         "can produce a LONG SETUP. Verify prices independently before any decision."
     )
     st.caption("Live results auto-refresh every 60 seconds while this page is open.")
-    st.caption(f"Current app time: {now.strftime('%d %b %Y, %H:%M:%S IST')} · Daily scan date: {progress.get('scan_date', 'unknown')} · Live symbols checked: up to {len(nse)}")
+    st.caption(f"Current app time: {now.strftime('%d %b %Y, %H:%M:%S IST')} · Daily scan date: {progress.get('scan_date', 'unknown')} · Shortlisted strong NSE candidates: {len(nse)} / maximum {MAX_SYMBOLS}")
     
     refresh = st.button("↻ Refresh live intraday suggestions", type="primary", width="stretch")
     if refresh:
@@ -69,7 +73,7 @@ def render_live_suggestions():
     
     rows = []
     failures = []
-    with st.spinner(f"Checking live 1-minute candles for {len(nse)} NSE candidates..."):
+    with st.spinner(f"Checking live 1-minute candles for only {len(nse)} shortlisted NSE candidates..."):
         with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
             futures = {pool.submit(cached_intraday, str(row.symbol)): str(row.symbol) for row in nse.itertuples()}
             for future in concurrent.futures.as_completed(futures):
@@ -121,6 +125,8 @@ def render_live_suggestions():
     columns = ["symbol", "status", "score", "price", "vwap", "opening_high", "volume_ratio", "entry", "stop_loss", "target1", "target2", "target3", "age_min", "feed_time", "reason"]
     st.dataframe(results[[column for column in columns if column in results.columns]], width="stretch", hide_index=True)
     
+    st.subheader("Top 20 shortlist · quality filters")
+    st.caption("Daily shortlist requires score ≥55, target-1 reward/risk ≥1.5R and RSI ≤75 where available. Live VWAP, opening-range, EMA, volume and freshness checks must still pass. A high score is not a guaranteed return.")
     st.subheader("Strategy rules")
     st.markdown(
         "- **VWAP:** price must be above session VWAP.\n"
