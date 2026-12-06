@@ -19,10 +19,10 @@ if breakout:view=view[view.breakout20==True]
 if uptrend:view=view[view.trend_up==True]
 if view.empty:st.info("No matches; adjust filters.");st.stop()
 view=view.sort_values(["score","volume_ratio"],ascending=False)
-cols=["symbol","exchange","stars","tier","score","price","entry","stop_loss","target1","target2","target3","rr_t1","rr_t2","rr_t3","rsi14","volume_ratio","breakout20","trend_up","quality_warnings"]
+cols=["company_name","symbol","exchange","stars","tier","score","price","entry","stop_loss","target1","target2","target3","rr_t1","rr_t2","rr_t3","rsi14","volume_ratio","breakout20","trend_up","quality_warnings"]
 st.dataframe(view[[c for c in cols if c in view.columns]],use_container_width=True,hide_index=True)
-pick=st.selectbox("Detailed analysis",view.symbol.astype(str).tolist());row=view[view.symbol.astype(str)==pick].iloc[0]
-st.subheader(f"{pick} · {row.exchange} · {row.stars}")
+pick=st.selectbox("Detailed analysis",view.symbol.astype(str).tolist(),format_func=lambda code: str(view.loc[view.symbol.astype(str)==code, "company_name"].iloc[0])+" ("+code+")");row=view[view.symbol.astype(str)==pick].iloc[0]
+st.subheader(str(row.get("company_name", pick))+" ("+pick+") · "+str(row.exchange)+" · "+str(row.stars))
 a,b,c,d=st.columns(4);a.metric("Close",f"₹{row.price:.2f}");b.metric("Entry",f"₹{row.entry:.2f}");c.metric("SL",f"₹{row.stop_loss:.2f}");d.metric("T1",f"₹{row.target1:.2f}")
 a,b,c=st.columns(3);a.metric("T1 R",f"{row.rr_t1:.2f}");b.metric("T2 R",f"{row.rr_t2:.2f}");c.metric("T3 R",f"{row.rr_t3:.2f}")
 tech=[("RSI",row.rsi14),("ATR",row.atr14),("Volume ratio",row.volume_ratio),("SMA20",row.sma20),("SMA50",row.sma50),("Breakout",row.breakout20),("Trend",row.trend_up)]
