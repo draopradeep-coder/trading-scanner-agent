@@ -9,10 +9,10 @@ if error:st.warning(error);st.stop()
 records=progress.get("records",{});analyzed=sum(x.get("status")=="analyzed" for x in records.values());failed=sum(x.get("status")=="failed" for x in records.values())
 st.info(f"Snapshot {progress.get('updated','unknown')} · {analyzed} analyzed · {failed} failed · {len(df)} ranked plans")
 st.warning("Daily-bar research plans. Confirm live price, liquidity, market context and stop before entry.")
-cols=["symbol","exchange","stars","tier","score","price","entry","stop_loss","target1","target2","target3","rr_t1","rr_t2","rr_t3","volume_ratio","rsi14","breakout20","trend_up"]
+cols=["company_name","symbol","exchange","stars","tier","score","price","entry","stop_loss","target1","target2","target3","rr_t1","rr_t2","rr_t3","volume_ratio","rsi14","breakout20","trend_up"]
 st.dataframe(df[[c for c in cols if c in df.columns]],use_container_width=True,hide_index=True)
 pick=st.selectbox("Choose swing candidate",df.symbol.astype(str).tolist());row=df[df.symbol.astype(str)==pick].iloc[0]
-st.subheader(f"{pick} · {row.exchange} · {row.stars}")
+st.subheader(f"{row.get('company_name', pick)} ({pick}) · {row.exchange} · {row.stars}")
 a,b,c,d=st.columns(4);a.metric("Entry",f"₹{row.entry:.2f}");b.metric("SL",f"₹{row.stop_loss:.2f}");c.metric("T1",f"₹{row.target1:.2f}");d.metric("R/R",f"{row.rr_t1:.2f}R")
 warn=row.get("quality_warnings",[])
 if isinstance(warn,list) and warn:st.warning(" · ".join(warn))
