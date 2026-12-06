@@ -45,7 +45,12 @@ def _company_name_map():
             name = str(row.get("name", "")).strip()
             if (symbol and name and not name.replace(".", "", 1).isdigit()
                     and _normalize_security_code(name) != symbol):
-                names.setdefault(("BSE", symbol), name)
+                key = ("BSE", symbol)
+                current = names.get(key, "")
+                # Instrument masters sometimes put the trading ticker in the
+                # name field. Prefer the descriptive issuer label in that case.
+                if not current or (not any(ch.isspace() for ch in current) and any(ch.isspace() for ch in name)):
+                    names[key] = name
     except Exception:
         pass
     return names
