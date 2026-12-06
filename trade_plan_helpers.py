@@ -10,43 +10,58 @@ from universe import load_full_universe
 
 
 def _normalize_security_code(value):
-    code = str(value).strip().upper()
+    """Normalize NSE tickers and BSE numeric scrip codes to a stable key."""
+    code = str(value).strip().upper().replace(",", "")
     if code.endswith(".0") and code[:-2].isdigit():
         code = code[:-2]
-    return code.removesuffix(".NS").removesuffix(".BO")
+    return code.removesuffix(".NS").removesuffix(".BO").removesuffix(".NSE").removesuffix(".BSE")
 
 
 @st.cache_data(ttl=86400, show_spinner=False)
 def _company_name_map():
-    """Load official NSE/BSE security-master names, keyed by normalized exchange code."""
+    """Build an exchange-qualified lookup from the NSE/BSE security master."""
     universe, _warnings = load_full_universe()
     names = {}
-    for row in universe.itertuples(index=False):
-        exchange = str(getattr(row, "exchange", "")).strip().upper()
-        symbol = _normalize_security_code(getattr(row, "symbol", ""))
-        name = str(getattr(row, "name", "")).strip()
-        if exchange and symbol and name and name.lower() not in ("nan", "none"):
-            names[(exchange, symbol)] = name
+    for row in universe.to_dict("records"):
+        exchange = str(row.get("exchange", "")).strip().upper()
+        symbol = _normalize_security_code(row.get("symbol", ""))
+        name = str(row.get("name", "")).strip()
+        if not exchange or not symbol or not name or name.lower() in ("nan", "none", "null"):
+            continue
+        # Never store a numeric code as its own company name.
+        if name.replace(".", "", 1).isdigit():
+            continue
+        names[(exchange, symbol)] = name
     return names
 
 
 def _attach_company_names(frame):
-    """Add security-master names while preserving the original exchange ticker/code."""
+    """Attach security-master names to both new and previously saved scan rows."""
     result = frame.copy()
+    if result.empty:
+        result["company_name"] = pd.Series(dtype="object")
+        return result
+
+    # Prefer the name captured with the scan itself, then fill older checkpoints
+    # from the current exchange security master.
+    existing = result.get("company_name", pd.Series("", index=result.index)).fillna("").astype(str).str.strip()
+    names = {}
     try:
         names = _company_name_map()
-        result["company_name"] = result.apply(
-            lambda row: names.get((
-                str(row.get("exchange", "")).strip().upper(),
-                _normalize_security_code(row.get("symbol", "")),
-            ), ""),
-            axis=1,
-        )
     except Exception:
-        result["company_name"] = ""
-    result["company_name"] = result["company_name"].where(
-        result["company_name"].astype(str).str.strip().ne(""), result["symbol"].astype(str)
-    )
+        # Keep the scan usable if the exchange master is temporarily unavailable;
+        # the unresolved label below makes the missing mapping explicit.
+        pass
+
+    def resolve(row):
+        saved_name = str(existing.loc[row.name]).strip()
+        if saved_name and not saved_name.isdigit() and saved_name.lower() not in ("nan", "none", "null"):
+            return saved_name
+        exchange = str(row.get("exchange", "")).strip().upper()
+        code = _normalize_security_code(row.get("symbol", ""))
+        return names.get((exchange, code), f"Name unavailable ({code})")
+
+    result["company_name"] = result.apply(resolve, axis=1)
     return result
 
 REMOTE_STATE_URL = "https://raw.githubusercontent.com/draopradeep-coder/trading-scanner-agent/scanner-state/scanner_progress.json"
