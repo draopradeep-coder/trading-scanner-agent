@@ -9,14 +9,21 @@ import streamlit as st
 from universe import load_full_universe
 
 
+def _normalize_security_code(value):
+    code = str(value).strip().upper()
+    if code.endswith(".0") and code[:-2].isdigit():
+        code = code[:-2]
+    return code.removesuffix(".NS").removesuffix(".BO")
+
+
 @st.cache_data(ttl=86400, show_spinner=False)
 def _company_name_map():
-    """Load official NSE/BSE security-master names, keyed by exchange and code."""
+    """Load official NSE/BSE security-master names, keyed by normalized exchange code."""
     universe, _warnings = load_full_universe()
     names = {}
     for row in universe.itertuples(index=False):
         exchange = str(getattr(row, "exchange", "")).strip().upper()
-        symbol = str(getattr(row, "symbol", "")).strip().upper()
+        symbol = _normalize_security_code(getattr(row, "symbol", ""))
         name = str(getattr(row, "name", "")).strip()
         if exchange and symbol and name and name.lower() not in ("nan", "none"):
             names[(exchange, symbol)] = name
@@ -24,12 +31,15 @@ def _company_name_map():
 
 
 def _attach_company_names(frame):
-    """Add company names without changing the canonical exchange ticker/code."""
+    """Add security-master names while preserving the original exchange ticker/code."""
     result = frame.copy()
     try:
         names = _company_name_map()
         result["company_name"] = result.apply(
-            lambda row: names.get((str(row.get("exchange", "")).upper(), str(row.get("symbol", "")).upper()), ""),
+            lambda row: names.get((
+                str(row.get("exchange", "")).strip().upper(),
+                _normalize_security_code(row.get("symbol", "")),
+            ), ""),
             axis=1,
         )
     except Exception:
