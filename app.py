@@ -12,7 +12,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="TraderPrp", page_icon="📈", layout="centered", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="TraderPrp | Trading Intelligence", page_icon="📈", layout="wide", initial_sidebar_state="expanded")
 
 # ============================================================ storage
 DATA_DIR = Path(os.environ.get("TRADERPRP_DATA", Path(__file__).resolve().parent / "data"))
@@ -247,6 +247,105 @@ h2,h3{font-size:1.02rem!important;font-weight:700!important}
 .tp-k{color:var(--mut);font-size:.74rem}.tp-v{font-size:1.15rem;font-weight:700;color:var(--txt)}
 a[data-testid="stPageLink-NavLink"]{background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:48px;padding:.55rem .75rem}
 .stButton>button,.stFormSubmitButton>button{min-height:44px;border-radius:6px}
+
+/* TraderPrp futuristic terminal layer */
+:root{
+ --bg:#070b14;--panel:#0d1524;--panel2:#111d30;--line:#1c2d46;
+ --txt:#eaf2ff;--mut:#8ea3bd;--up:#35e0a1;--dn:#ff647c;--wait:#ffc766;--info:#58c7ff;
+ --accent:#36b8ff;--accent2:#8b7cff;--glow:rgba(54,184,255,.18)
+}
+html,body,[class*="st-"],.stApp{font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:.01em}
+.stApp{
+ background:
+ radial-gradient(ellipse at 12% -10%,rgba(44,128,255,.16),transparent 36%),
+ radial-gradient(ellipse at 92% 2%,rgba(139,124,255,.11),transparent 32%),
+ linear-gradient(180deg,#070b14 0%,#09111e 55%,#070b14 100%);
+ color:var(--txt)
+}
+[data-testid="stAppViewContainer"]{background:transparent}
+[data-testid="stHeader"]{background:rgba(7,11,20,.72);backdrop-filter:blur(14px)}
+[data-testid="stSidebar"]{
+ background:linear-gradient(180deg,rgba(12,21,36,.98),rgba(8,14,25,.98));
+ border-right:1px solid rgba(83,151,218,.18)
+}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p{color:#a9bdd6}
+.block-container{max-width:1480px;padding:1.6rem clamp(1rem,3vw,2.8rem) 4rem}
+.stApp h1{font-size:clamp(1.8rem,3vw,2.65rem)!important;letter-spacing:-.045em!important;
+ background:linear-gradient(100deg,#f4f8ff 10%,#8bdcff 56%,#a99cff 100%);
+ -webkit-background-clip:text;background-clip:text;color:transparent!important;
+ font-weight:800!important;padding:.25rem 0 .45rem!important}
+.stApp h2{font-size:1.25rem!important;letter-spacing:-.025em;font-weight:750!important;margin-top:1.4rem}
+.stApp h3{font-size:1.02rem!important;font-weight:700!important}
+.stApp p,.stApp label,.stApp li{color:var(--txt)}
+[data-testid="stCaptionContainer"],.stCaption{color:var(--mut)!important}
+hr{border-color:rgba(95,145,197,.18)!important}
+div[data-testid="stMetric"]{
+ background:linear-gradient(145deg,rgba(17,31,51,.94),rgba(10,19,33,.94));
+ border:1px solid rgba(94,153,210,.2);border-radius:14px;padding:15px 17px;
+ box-shadow:0 8px 28px rgba(0,0,0,.18);transition:transform .18s ease,border-color .18s ease
+}
+div[data-testid="stMetric"]:hover{transform:translateY(-2px);border-color:rgba(54,184,255,.48)}
+div[data-testid="stMetricLabel"]{color:#91a8c4!important;font-size:.78rem!important}
+div[data-testid="stMetricValue"]{color:#f2f7ff!important;font-weight:800;letter-spacing:-.035em}
+div[data-testid="stMetricDelta"]{font-size:.78rem}
+div[data-testid="stDataFrame"],div[data-testid="stTable"]{
+ border:1px solid rgba(94,153,210,.2);border-radius:12px;overflow:hidden;
+ box-shadow:0 10px 30px rgba(0,0,0,.16)
+}
+[data-testid="stDataFrame"] [role="grid"]{background:#0b1422}
+.stButton>button,.stFormSubmitButton>button,.stDownloadButton>button{
+ min-height:44px;border-radius:10px;border:1px solid rgba(83,183,255,.35);
+ background:linear-gradient(110deg,rgba(22,94,151,.92),rgba(67,72,151,.92));
+ color:#f5fbff;font-weight:700;box-shadow:0 5px 18px rgba(25,113,190,.15);
+ transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease
+}
+.stButton>button:hover,.stFormSubmitButton>button:hover,.stDownloadButton>button:hover{
+ border-color:#76d5ff;box-shadow:0 7px 24px rgba(39,164,255,.24);transform:translateY(-1px);color:white
+}
+.stButton>button:focus,.stFormSubmitButton>button:focus{box-shadow:0 0 0 2px #07101d,0 0 0 4px #42bfff}
+input,textarea,[data-baseweb="select"]>div,[data-testid="stNumberInput"] input{
+ background:#0c1727!important;color:var(--txt)!important;border-color:#29415f!important;border-radius:9px!important
+}
+[data-baseweb="select"]>div:focus-within,input:focus,textarea:focus{
+ border-color:#49bfff!important;box-shadow:0 0 0 1px rgba(73,191,255,.3)!important
+}
+[data-testid="stExpander"]{
+ background:linear-gradient(145deg,rgba(14,25,42,.92),rgba(10,18,31,.92));
+ border:1px solid rgba(94,153,210,.2);border-radius:12px;overflow:hidden
+}
+[data-testid="stAlert"]{border-radius:11px;border:1px solid rgba(94,153,210,.18)}
+[data-testid="stProgressBar"]>div>div{background:linear-gradient(90deg,#2ab8ff,#8b7cff)}
+a[data-testid="stPageLink-NavLink"]{
+ display:flex;align-items:center;min-height:50px;padding:.7rem .9rem;
+ background:linear-gradient(120deg,rgba(16,31,51,.95),rgba(11,20,35,.95));
+ border:1px solid rgba(94,153,210,.2);border-radius:11px;
+ transition:all .18s ease
+}
+a[data-testid="stPageLink-NavLink"]:hover{border-color:#45bfff;background:#10243b;transform:translateY(-1px)}
+.tp-bar{background:linear-gradient(100deg,rgba(17,31,51,.96),rgba(11,21,36,.96));
+ border:1px solid rgba(94,153,210,.2);border-left:3px solid var(--wait);
+ border-radius:11px;padding:.75rem .95rem;box-shadow:0 6px 22px rgba(0,0,0,.12)}
+.tp-bar.up{border-left-color:var(--up)}.tp-bar.info{border-left-color:var(--info)}
+.tp-chip{padding:.2rem .62rem;border-radius:999px;letter-spacing:.045em;text-transform:uppercase;font-size:.66rem}
+.tp-up{color:#57efb6;border-color:rgba(53,224,161,.35);background:rgba(14,75,56,.35)}
+.tp-dn{color:#ff8295;border-color:rgba(255,100,124,.35);background:rgba(92,25,43,.3)}
+.tp-wait{color:#ffd17c;border-color:rgba(255,199,102,.35);background:rgba(95,66,20,.3)}
+.tp-info{color:#80d9ff;border-color:rgba(88,199,255,.35);background:rgba(16,65,100,.35)}
+.tp-grid{gap:8px;background:transparent;border:0;overflow:visible}
+.tp-cell{background:linear-gradient(145deg,rgba(17,31,51,.96),rgba(10,19,33,.96));
+ border:1px solid rgba(94,153,210,.2);border-radius:12px;padding:.85rem 1rem;
+ box-shadow:0 6px 20px rgba(0,0,0,.14)}
+.tp-k{font-size:.7rem;text-transform:uppercase;letter-spacing:.075em;color:#8ea8c6}
+.tp-v{font-size:1.28rem;letter-spacing:-.025em;font-weight:800}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]{margin:.18rem 0}
+@media(max-width:700px){
+ .block-container{padding:.9rem .8rem 3rem}
+ .stApp h1{font-size:1.7rem!important}
+ .tp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ div[data-testid="stMetric"]{padding:11px 12px}
+ div[data-testid="stMetricValue"]{font-size:1.35rem}
+}
+
 </style>
 """
 DATA_TYPES = {"official_eod": ("Official end-of-day", "info"), "delayed": ("Delayed", "wait"),
