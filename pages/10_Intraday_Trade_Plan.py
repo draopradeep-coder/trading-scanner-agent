@@ -16,7 +16,7 @@ st.caption("NSE cash equities · 1-minute candles · VWAP + 15-minute opening ra
 
 IST = "Asia/Kolkata"
 MAX_LIVE_AGE_MINUTES = 5
-MAX_SYMBOLS = 20
+MAX_SYMBOLS = 100
 
 
 @st.cache_data(ttl=45, show_spinner=False)
@@ -24,7 +24,7 @@ def cached_intraday(symbol):
     return fetch_intraday_bars(symbol, "NSE")
 
 
-progress, daily, error = load_trade_plan_candidates(500, 40, min_rr=0.0, max_rsi=100)
+progress, daily, error = load_trade_plan_candidates(5000, 40, min_rr=0.0, max_rsi=100)
 if error:
     st.error(error)
     st.info("The live intraday shortlist uses the latest valid exchange scan to select liquid NSE cash-equity candidates. No stale daily recommendations are shown.")
@@ -110,7 +110,7 @@ def render_live_suggestions():
     results = results.sort_values(["_order", "score", "volume_ratio"], ascending=[True, False, False]).drop(columns="_order")
     setups = results[results.status.eq("LONG SETUP")]
     
-    st.subheader("Intraday feed results" if market_open else "Latest available intraday snapshot — historical")
+    st.subheader(f"Intraday feed results · {len(results)} NSE symbols checked" if market_open else f"Latest available intraday snapshot — historical · {len(results)} NSE symbols checked")
     if not market_open:
         st.caption("The values below are the last candles supplied by Yahoo Finance, with the provider timestamp shown per symbol. They may be delayed or incomplete. No trade setup is evaluated outside NSE market hours.")
     if setups.empty and market_open:
