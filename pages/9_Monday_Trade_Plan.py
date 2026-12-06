@@ -1,30 +1,29 @@
 import pandas as pd
 import streamlit as st
-from scanner_engine import load_progress
 from trade_management import update_trade_status
 from trade_monitor_store import load_saved_trades, save_trade_rows
-from trade_plan_helpers import _attach_company_names
+from trade_plan_helpers import load_trade_plan_candidates
 from datetime import date
 
 st.set_page_config(page_title="TraderPrp | Next Session Plan", page_icon="🗓️", layout="wide")
 st.title("🗓️ Next Session Plan")
 st.caption(f"{date.today().isoformat()} · Indian NSE/BSE cash equities only · Research and paper-trading workflow")
 
-progress = load_progress()
-if not progress or not progress.get("records"):
-    st.warning("No saved scanner results found on this app instance. Run the Automatic Scanner first, then return here.")
+# Read the durable, verified scanner checkpoint (GitHub snapshot fallback),
+# not only Streamlit's temporary per-instance file. This prevents Cloud restarts
+# from incorrectly telling users to rescan when the completed scan is already saved.
+progress, df, load_error = load_trade_plan_candidates(
+    limit=5000, min_score=40, min_rr=0.0, max_rsi=100
+)
+if load_error:
+    st.warning(load_error)
+    st.info("Your saved scanner checkpoint is not being deleted here. Do not start a fresh scan just because this page cannot currently load it.")
+    st.stop()
+if df is None or df.empty:
+    st.info("The saved official scanner checkpoint has no qualifying risk/reward setups.")
     st.stop()
 
 records = progress.get("records", {})
-rows = [
-    rec.get("result") for rec in records.values()
-    if rec.get("status") == "analyzed" and rec.get("candidate") and isinstance(rec.get("result"), dict)
-]
-if not rows:
-    st.info("The saved scan has no qualifying candidates yet. Scan more stocks and refresh this page.")
-    st.stop()
-
-df = _attach_company_names(pd.DataFrame(rows))
 required = ["symbol", "exchange", "price", "entry", "stop_loss", "target1", "target2", "target3", "score"]
 missing = [c for c in required if c not in df.columns]
 if missing:
