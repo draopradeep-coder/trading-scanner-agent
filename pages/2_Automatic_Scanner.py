@@ -316,11 +316,16 @@ if candidates is not None and not candidates.empty:
         if key[0] and key[1] and label and label.lower() not in ("nan", "none"):
             name_lookup[key] = label
     candidates = candidates.copy()
+    saved_names = candidates.get("company_name", pd.Series("", index=candidates.index)).fillna("").astype(str).str.strip()
     candidates["company_name"] = candidates.apply(
-        lambda row: name_lookup.get((
-            str(row.get("exchange", "")).strip().upper(),
-            str(row.get("symbol", "")).strip().upper().removesuffix(".NS").removesuffix(".BO").removesuffix(".0"),
-        ), str(row.get("symbol", ""))),
+        lambda row: (
+            saved_names.loc[row.name]
+            if saved_names.loc[row.name] and not saved_names.loc[row.name].isdigit()
+            else name_lookup.get((
+                str(row.get("exchange", "")).strip().upper(),
+                str(row.get("symbol", "")).strip().upper().removesuffix(".NS").removesuffix(".BO").removesuffix(".0"),
+            ), "Name unavailable (" + str(row.get("symbol", "")) + ")")
+        ),
         axis=1,
     )
     if "tier" not in candidates.columns:
