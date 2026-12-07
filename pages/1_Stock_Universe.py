@@ -1,10 +1,13 @@
 import streamlit as st
+from ui_theme import apply_theme
 import pandas as pd
 
 from universe import load_full_universe
 from universe_validation import validate_universe
 
 st.set_page_config(page_title="TraderPrp | Stock Universe", page_icon="📚", layout="wide")
+
+apply_theme()
 st.title("📚 NSE + BSE Stock Universe")
 st.caption("Exchange listings and validation — universe foundation, not live trading signals.")
 
