@@ -92,6 +92,7 @@ def test_bse_code_uses_isin_to_join_ticker_keyed_fyers_name(monkeypatch):
     fyers = pd.DataFrame([
         {"exchange": "BSE", "symbol": "VAL30IETF", "name": "ICICI Prudential Nifty200 Value 30 ETF", "isin": "INF109KC16X5"},
         {"exchange": "BSE", "symbol": "SAMPLE", "name": "Second Example Limited", "isin": "INE0XYZ01011"},
+        {"exchange": "BSE", "symbol": "OTHERETF", "name": "Generic Asset Management Company", "isin": "INF000000001"},
     ])
 
     enriched = universe._enrich_bse_names_with_fyers(bse, fyers)
@@ -124,3 +125,22 @@ def test_bse_security_name_takes_priority_over_issuer_name():
         "ISIN_NUMBER": "INF109KC16X5",
     }])
     assert parsed.loc[0, "name"] == "ICICI Prudential Nifty200 Value 30 ETF"
+
+
+
+def test_bse_security_name_is_not_replaced_by_generic_fund_house():
+    import pandas as pd
+    import universe
+
+    bse = pd.DataFrame([{
+        "exchange": "BSE", "symbol": "544276",
+        "name": "ICICI Prudential Nifty200 Quality 30 ETF",
+        "isin": "INF000000001",
+    }])
+    fyers = pd.DataFrame([{
+        "exchange": "BSE", "symbol": "OTHERETF",
+        "name": "Generic Asset Management Company",
+        "isin": "INF000000001",
+    }])
+    enriched = universe._enrich_bse_names_with_fyers(bse, fyers)
+    assert enriched.loc[0, "name"] == "ICICI Prudential Nifty200 Quality 30 ETF"
