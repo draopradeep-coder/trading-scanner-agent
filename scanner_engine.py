@@ -265,13 +265,38 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2, market_h
     rows = list(unique_rows.values())
     keys = [_canonical_key(row) for row in rows]
     fingerprint = hashlib.sha256((DATA_SOURCE_ID + "\n" + "\n".join(keys)).encode()).hexdigest()
+
+    # Load the official exchange archives before deciding whether saved results
+    # are reusable. A new bhavcopy session invalidates the previous session's
+    # technical results; weekends/holidays do not, because the data date stays
+    # unchanged.
+    if market_history is None:
+        market_history = _get_official_market_history()
+    latest_by_exchange = {}
+    for history_key, frame in market_history.items():
+        if not isinstance(frame, pd.DataFrame) or frame.empty or "Date" not in frame.columns:
+            continue
+        exchange = str(history_key).partition(":")[0].upper()
+        if exchange not in ("NSE", "BSE"):
+            continue
+        latest = pd.to_datetime(frame["Date"], errors="coerce").max()
+        if pd.notna(latest):
+            latest_by_exchange[exchange] = max(
+                latest_by_exchange.get(exchange, latest.date()), latest.date()
+            )
+    if set(latest_by_exchange) != {"NSE", "BSE"}:
+        raise RuntimeError(
+            "Cannot auto-refresh without verified latest trading dates from both NSE and BSE."
+        )
+    latest_session = min(latest_by_exchange.values()).isoformat()
+
     state = load_progress(include_legacy=True) or {}
     # The first scan after an explicit reset starts a new local checkpoint.
     try:
         os.remove(REMOTE_CLEAR_MARKER)
     except FileNotFoundError:
         pass
-    scan_date = datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+    scan_date = latest_session
 
     # Keep legacy Yahoo results as an audit backup, but never count them as
     # official exchange-data coverage.
@@ -283,21 +308,30 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2, market_h
         except OSError:
             pass
 
-    # Retain the official-source checkpoint across midnight.
-    if state.get("universe_fingerprint") != fingerprint or state.get("data_source") != DATA_SOURCE_ID:
+    # Retain the checkpoint between reruns, weekends and exchange holidays.
+    # Rebuild it only when the actual official market session advances or the
+    # loaded NSE/BSE universe changes.
+    prior_market_date = str(state.get("market_data_date") or state.get("scan_date") or "")
+    if (
+        state.get("universe_fingerprint") != fingerprint
+        or state.get("data_source") != DATA_SOURCE_ID
+        or prior_market_date != latest_session
+    ):
         state = {
             "records": {},
             "universe_total": len(rows),
             "universe_fingerprint": fingerprint,
             "data_source": DATA_SOURCE_ID,
             "scan_date": scan_date,
+            "market_data_date": latest_session,
             "scan_started_at": datetime.now(ZoneInfo("Asia/Kolkata")).isoformat()
         }
 
     records = state.get("records", {})
     state["universe_total"] = len(rows)
     state["universe_fingerprint"] = fingerprint
-    state.setdefault("scan_date", scan_date)
+    state["scan_date"] = latest_session
+    state["market_data_date"] = latest_session
     state.setdefault("scan_started_at", datetime.now(ZoneInfo("Asia/Kolkata")).isoformat())
     pending = []
     failed_retry_queue = []
@@ -323,10 +357,8 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2, market_h
 
     pending = pending[:max(1, int(batch_size))]
 
-    # Load exchange-wide official history once per process. Network requests are
-    # made per exchange/date archive, never per stock; worker threads calculate locally.
-    if market_history is None:
-        market_history = _get_official_market_history()
+    # Exchange-wide official history is already loaded once above; worker
+    # threads only calculate indicators locally, never request prices per stock.
     completed_since_checkpoint = 0
 
     def checkpoint():
