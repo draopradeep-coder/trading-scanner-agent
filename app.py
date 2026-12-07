@@ -400,10 +400,31 @@ def awaiting(what, columns=None):
             st.caption(", ".join(columns))
 
 
+def _company_first_frame(rows):
+    """Put descriptive issuer/security names before exchange codes in every table."""
+    frame = pd.DataFrame(rows)
+    if "Company" in frame.columns:
+        ordered = ["Company"] + [column for column in frame.columns if column != "Company"]
+        frame = frame[ordered]
+    elif "company_name" in frame.columns:
+        ordered = ["company_name"] + [column for column in frame.columns if column != "company_name"]
+        frame = frame[ordered]
+    return frame
+
+
+def _stock_option_label(row):
+    company = str(row.get("Company") or row.get("company_name") or "").strip()
+    symbol = str(row.get("Symbol") or row.get("symbol") or "").strip()
+    exchange = str(row.get("Exchange") or row.get("exchange") or "").strip()
+    if company and company.lower() not in ("nan", "none", "null") and company != symbol:
+        return f"{company} ({symbol}) · {exchange}" if exchange else f"{company} ({symbol})"
+    return f"{symbol} · {exchange}" if exchange else symbol
+
+
 def show_table(snap, key, what, columns):
     rows = snap.get(key) if snap else None
     if isinstance(rows, list) and rows:
-        st.dataframe(pd.DataFrame(rows), hide_index=True)
+        st.dataframe(_company_first_frame(rows), hide_index=True, use_container_width=True)
     else:
         awaiting(what, columns)
 
@@ -513,9 +534,11 @@ def intraday():
         awaiting("Intraday reference candidates", ["Symbol", "Exchange", "Stars", "Score", "Entry ref", "Stop-loss", "Targets"])
         footer()
         return
-    st.dataframe(pd.DataFrame(rows), hide_index=True)
-    pick = st.selectbox("Inspect intraday candidate", [r["Symbol"] for r in rows], key="intraday_pick")
-    row = next(r for r in rows if r["Symbol"] == pick)
+    st.dataframe(_company_first_frame(rows), hide_index=True, use_container_width=True)
+    symbols = [str(r["Symbol"]) for r in rows]
+    labels = {str(r["Symbol"]): _stock_option_label(r) for r in rows}
+    pick = st.selectbox("Inspect intraday candidate", symbols, format_func=lambda code: labels.get(str(code), str(code)), key="intraday_pick")
+    row = next(r for r in rows if str(r["Symbol"]) == str(pick))
     stat_grid([("Rating", stars(row.get("Stars"))), ("Score", row.get("Score")),
                ("Last daily close", row.get("Price")), ("Entry reference", row.get("Entry ref")),
                ("Stop-loss", row.get("Stop-loss")), ("T1", row.get("T1")),
@@ -539,9 +562,10 @@ def swing():
         awaiting("Swing candidates", ["Symbol", "Stars", "Entry ref", "Stop-loss", "T1", "T2", "T3"])
         return
     df = pd.DataFrame(rows)
-    st.dataframe(df, hide_index=True)
+    st.dataframe(_company_first_frame(rows), hide_index=True, use_container_width=True)
     symbols = df["Symbol"].astype(str).tolist()
-    pick = st.selectbox("Inspect swing candidate", symbols, key="swing_pick")
+    labels = {str(r["Symbol"]): _stock_option_label(r) for r in rows}
+    pick = st.selectbox("Inspect swing candidate", symbols, format_func=lambda code: labels.get(str(code), str(code)), key="swing_pick")
     row = next(r for r in rows if str(r.get("Symbol")) == pick)
     stat_grid([("Rating", stars(row.get("Stars"))), ("Score", row.get("Score")),
                ("Reference close", row.get("Price")), ("Entry reference", row.get("Entry ref")),
@@ -571,9 +595,10 @@ def recs():
     if not filtered:
         st.info("No recommendations match the selected filters.")
         return
-    st.dataframe(pd.DataFrame(filtered), hide_index=True)
-    pick = st.selectbox("Inspect a stock", [r["Symbol"] for r in filtered], key="recommendation_pick")
-    row = next(r for r in filtered if r["Symbol"] == pick)
+    st.dataframe(_company_first_frame(filtered), hide_index=True, use_container_width=True)
+    labels = {str(r["Symbol"]): _stock_option_label(r) for r in filtered}
+    pick = st.selectbox("Inspect a stock", [str(r["Symbol"]) for r in filtered], format_func=lambda code: labels.get(str(code), str(code)), key="recommendation_pick")
+    row = next(r for r in filtered if str(r["Symbol"]) == str(pick))
     stat_grid([("Rating", stars(row.get("Stars"))), ("Score", row.get("Score")),
                ("Reference close", row.get("Price")), ("Entry", row.get("Entry ref")),
                ("Stop-loss", row.get("Stop-loss")), ("T1", row.get("T1")),
