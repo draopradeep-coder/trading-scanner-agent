@@ -1,5 +1,6 @@
 
 import streamlit as st
+from ui_theme import apply_theme
 import pandas as pd
 
 st.set_page_config(
@@ -8,6 +9,8 @@ st.set_page_config(
     layout="wide"
 )
 
+
+apply_theme()
 # Mobile-friendly styling
 st.markdown("""
 <style>
