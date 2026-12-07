@@ -383,8 +383,41 @@ def nav_link(key):
         st.page_link(page, label=NAV_TITLES[key][0], icon=NAV_TITLES[key][1])
 
 
+def _scanner_status_details(snap):
+    """Return truthful session freshness and coverage from the verified checkpoint."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    coverage = snap.get("coverage", {}) or {}
+    total = _int(coverage.get("Universe"))
+    analysed = _int(coverage.get("Analysed"))
+    failed = _int(coverage.get("Failed"))
+    pending = _int(coverage.get("Pending"))
+    accounted = analysed + failed
+    percent = (accounted / total * 100) if total else 0.0
+    try:
+        from trade_plan_helpers import _is_latest_completed_session
+        today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+        latest = _is_latest_completed_session(snap.get("scan_date"), today)
+        freshness = "LATEST COMPLETED SESSION" if latest else "PREVIOUS SESSION"
+        freshness_kind = "up" if latest else "wait"
+    except Exception:
+        freshness, freshness_kind = "FRESHNESS UNVERIFIED", "wait"
+    try:
+        updated = datetime.fromisoformat(str(snap.get("last_updated", "")).replace("Z", "+00:00"))
+        updated_text = updated.astimezone(ZoneInfo("Asia/Kolkata")).strftime("%d %b %Y, %I:%M %p IST")
+    except (TypeError, ValueError):
+        updated_text = "Timestamp unavailable"
+    return {
+        "freshness": freshness, "freshness_kind": freshness_kind,
+        "updated_text": updated_text, "total": total, "analysed": analysed,
+        "failed": failed, "pending": pending, "accounted": accounted,
+        "percent": percent,
+    }
+
+
 def begin(title, sub=""):
-    """Header + freshness controls. Each page open reads the newest published checkpoint."""
+    """Header + verified source, session freshness and scan coverage on every page."""
     st.title(title)
     if sub:
         st.caption(sub)
@@ -393,16 +426,34 @@ def begin(title, sub=""):
         st.rerun()
     st.caption("Checks the latest published official NSE+BSE scan. This does not start a new scan.")
     snap = load_snapshot()
-    if snap is None:
-        st.markdown(f'<div class="tp-bar">{chip("NO DATA")}<span>No validated scan yet. '
-                    f'Nothing on this page is a recommendation.</span></div>', unsafe_allow_html=True)
-    else:
-        label, kind = DATA_TYPES.get(snap["data_type"], ("Unclassified", "wait"))
-        st.markdown(f'<div class="tp-bar {"up" if kind == "up" else "info"}">{chip(label.upper(), kind)}'
-                    f'<span>Scan date <b>{html.escape(str(snap["scan_date"]))}</b></span>'
-                    f'<span>Source <b>{html.escape(str(snap["source"]))}</b></span>'
-                    f'<span>Updated <b>{html.escape(str(snap["last_updated"]))}</b></span></div>',
-                    unsafe_allow_html=True)
+    if not isinstance(snap, dict) or snap.get("source") != "NSE+BSE official UDiFF bhavcopy" or snap.get("data_type") != "official_eod":
+        st.markdown(f'<div class="tp-bar">{chip("UNVERIFIED / NO DATA")}<span>No verified official NSE+BSE checkpoint is available. '
+                    f'Any saved local snapshot is not presented as current market data.</span></div>', unsafe_allow_html=True)
+        return None
+
+    details = _scanner_status_details(snap)
+    st.markdown(
+        f'<div class="tp-bar {details["freshness_kind"]}">{chip(details["freshness"], details["freshness_kind"])}'
+        f'<span>Market session <b>{html.escape(str(snap.get("scan_date") or "Unavailable"))}</b></span>'
+        f'<span>Source <b>NSE+BSE official UDiFF bhavcopy</b></span>'
+        f'<span>Checkpoint updated <b>{html.escape(details["updated_text"])}</b></span></div>',
+        unsafe_allow_html=True,
+    )
+    st.subheader("Scanner coverage")
+    cols = st.columns(4)
+    cols[0].metric("Analysed", f'{details["analysed"]:,}')
+    cols[1].metric("Failed", f'{details["failed"]:,}')
+    cols[2].metric("Pending", f'{details["pending"]:,}')
+    cols[3].metric("Universe", f'{details["total"]:,}')
+    st.progress(min(details["percent"] / 100, 1.0), text=f'{details["percent"]:.1f}% accounted for')
+    if details["freshness"] != "LATEST COMPLETED SESSION":
+        st.warning("These are previous-session results. Wait for the next official NSE and BSE bhavcopy and completed scan before treating them as current.")
+    if details["pending"] or details["failed"]:
+        st.caption(f'{details["accounted"]:,} of {details["total"]:,} stocks accounted for; '
+                   f'{details["failed"]:,} failed and {details["pending"]:,} remain pending. '
+                   'Coverage is not complete.')
+    elif details["total"] and details["accounted"] >= details["total"]:
+        st.success("Full universe accounted for. Failed symbols remain excluded from recommendations.")
     return snap
 
 
