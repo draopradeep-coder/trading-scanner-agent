@@ -228,23 +228,20 @@ def _enrich_bse_names_with_fyers(bse_frame, fyers_frame=None):
     for index, row in result.iterrows():
         symbol = _normalise_bse_key(row.get("symbol", ""))
         current = str(row.get("name", "") or "").strip()
-        isin = str(row.get("isin", "") or "").strip().upper()
-
-        # ISIN is the stable security-level join. Prefer its descriptive
-        # instrument name over ISSUER_NAME, which may be only an AMC/fund house.
-        resolved = fyers_by_isin.get(isin) if isin else None
-        if resolved:
-            result.at[index, "name"] = resolved
-            continue
-
         if _is_descriptive_company_name(current, symbol):
-            # A BSE field containing a trading ticker is not a company name.
+            # Keep BSE's security-level SCRIP_NAME. If that field is a ticker,
+            # replace it with FYERS' descriptive security name when available.
             ticker_match = fyers_by_symbol.get(_normalise_bse_key(current))
             if ticker_match and ticker_match != current:
                 result.at[index, "name"] = ticker_match
             continue
 
-        resolved = fyers_by_symbol.get(_normalise_bse_key(current)) if current else None
+        # Use ISIN only when BSE supplied no usable security name. Some FYERS
+        # rows expose the AMC/issuer rather than the listed ETF's full name.
+        isin = str(row.get("isin", "") or "").strip().upper()
+        resolved = fyers_by_isin.get(isin) if isin else None
+        if not resolved:
+            resolved = fyers_by_symbol.get(_normalise_bse_key(current)) if current else None
         if resolved:
             result.at[index, "name"] = resolved
     return result
