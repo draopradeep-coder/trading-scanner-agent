@@ -400,16 +400,43 @@ def awaiting(what, columns=None):
             st.caption(", ".join(columns))
 
 
-def _company_first_frame(rows):
-    """Put descriptive issuer/security names before exchange codes in every table."""
-    frame = pd.DataFrame(rows)
-    if "Company" in frame.columns:
-        ordered = ["Company"] + [column for column in frame.columns if column != "Company"]
-        frame = frame[ordered]
-    elif "company_name" in frame.columns:
-        ordered = ["company_name"] + [column for column in frame.columns if column != "company_name"]
-        frame = frame[ordered]
-    return frame
+def _company_first_frame(rows, snap=None):
+    """Resolve legacy numeric BSE codes from the snapshot and show names first."""
+    frame = pd.DataFrame(rows).copy()
+    if frame.empty:
+        return frame
+
+    def key(exchange, symbol):
+        code = str(symbol or "").strip().upper().replace(",", "")
+        if code.endswith(".0") and code[:-2].isdigit():
+            code = code[:-2]
+        return str(exchange or "").strip().upper(), code.removesuffix(".BO").removesuffix(".NS")
+
+    universe_names = {}
+    for item in (snap or {}).get("universe", []) or []:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("Company") or item.get("company_name") or item.get("Name") or "").strip()
+        symbol = item.get("Symbol") or item.get("symbol")
+        exchange = item.get("Exchange") or item.get("exchange")
+        if name and name.lower() not in ("nan", "none", "null") and not name.isdigit():
+            universe_names[key(exchange, symbol)] = name
+
+    name_col = "Company" if "Company" in frame.columns else (
+        "company_name" if "company_name" in frame.columns else "Company"
+    )
+    names = []
+    for _, row in frame.iterrows():
+        symbol = row.get("Symbol", row.get("symbol", ""))
+        exchange = row.get("Exchange", row.get("exchange", ""))
+        current = str(row.get(name_col, "") or "").strip()
+        if (not current or current.isdigit() or current.lower() in ("nan", "none", "null")
+                or current == str(symbol).strip()):
+            current = universe_names.get(key(exchange, symbol), current)
+        names.append(current or f"Name unavailable ({symbol})")
+    frame[name_col] = names
+    ordered = [name_col] + [column for column in frame.columns if column != name_col]
+    return frame[ordered]
 
 
 def _stock_option_label(row):
@@ -424,7 +451,7 @@ def _stock_option_label(row):
 def show_table(snap, key, what, columns):
     rows = snap.get(key) if snap else None
     if isinstance(rows, list) and rows:
-        st.dataframe(_company_first_frame(rows), hide_index=True, use_container_width=True)
+        st.dataframe(_company_first_frame(rows, snap), hide_index=True, use_container_width=True)
     else:
         awaiting(what, columns)
 
@@ -595,7 +622,7 @@ def recs():
     if not filtered:
         st.info("No recommendations match the selected filters.")
         return
-    st.dataframe(_company_first_frame(filtered), hide_index=True, use_container_width=True)
+    st.dataframe(_company_first_frame(filtered, snap), hide_index=True, use_container_width=True)
     labels = {str(r["Symbol"]): _stock_option_label(r) for r in filtered}
     pick = st.selectbox("Inspect a stock", [str(r["Symbol"]) for r in filtered], format_func=lambda code: labels.get(str(code), str(code)), key="recommendation_pick")
     row = next(r for r in filtered if str(r["Symbol"]) == str(pick))
