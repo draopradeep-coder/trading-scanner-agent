@@ -35,6 +35,12 @@ def build_app_snapshot(progress):
     if not isinstance(records, dict) or not records:
         return None
     analysed, failures, universe_rows = [], [], []
+    previous = progress.get("previous_session") or {}
+    previous_candidates = previous.get("candidates", []) if isinstance(previous, dict) else []
+    previous_by_key = {
+        f"{str(item.get('exchange', '')).upper()}:{str(item.get('symbol', '')).upper()}": item
+        for item in previous_candidates if isinstance(item, dict)
+    }
     company_names = _load_company_name_lookup()
     exchange_counts = {"NSE": 0, "BSE": 0}
     for key, record in records.items():
@@ -65,6 +71,9 @@ def build_app_snapshot(progress):
         if status != "analyzed" or not result:
             continue
         score = int(_num(result.get("score")))
+        prior = previous_by_key.get(f"{exchange}:{symbol}")
+        selection_status = "RETAINED" if prior else "NEW"
+        score_change = score - int(_num(prior.get("score"))) if prior else None
         entry, stop = _num(result.get("entry")), _num(result.get("stop_loss"))
         t1, t2, t3 = (_num(result.get("target" + str(n))) for n in (1, 2, 3))
         risk = entry - stop
@@ -84,6 +93,7 @@ def build_app_snapshot(progress):
             reasons.append("Technical score from official EOD OHLCV")
         analysed.append({
             "Company": display_name, "Symbol": symbol, "Exchange": exchange,
+            "Selection": selection_status, "Score change": score_change,
             "Stars": _stars(score), "Score": score,
             "Price": _num(result.get("price")), "Previous close": _num(result.get("previous_close")),
             "Change %": _num(result.get("change_pct"), default=None),
@@ -123,6 +133,8 @@ def build_app_snapshot(progress):
                      "BSE stocks": exchange_counts["BSE"], "Analysed": analysed_count,
                      "Failed": failed_count, "Pending": pending},
         "intraday": intraday, "swing": swing, "recommendations": analysed[:500],
+        "previous_session": {"scan_date": previous.get("scan_date") if isinstance(previous, dict) else None,
+                             "candidate_count": len(previous_candidates)},
         "universe": universe_rows, "failures": failures,
         "history": [{"Scan date": scan_date, "Started": progress.get("scan_started_at", ""),
                      "Finished": updated, "Analysed": analysed_count, "Failed": failed_count,
