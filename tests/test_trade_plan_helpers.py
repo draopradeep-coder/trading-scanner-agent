@@ -111,3 +111,16 @@ def test_bse_scrip_name_parser_recognises_common_company_name_fields():
     by_code = parsed.set_index("symbol")["name"].to_dict()
     assert by_code["544275"] == "ICICI Prudential Nifty200 Value 30 ETF"
     assert by_code["544664"] == "Second Example Limited"
+
+
+
+def test_bse_security_name_takes_priority_over_issuer_name():
+    from universe import _parse_bse_api_payload
+
+    parsed = _parse_bse_api_payload([{
+        "SCRIP_CD": "544275",
+        "SCRIP_NAME": "ICICI Prudential Nifty200 Value 30 ETF",
+        "ISSUER_NAME": "ICICI Prudential Mutual Fund",
+        "ISIN_NUMBER": "INF109KC16X5",
+    }])
+    assert parsed.loc[0, "name"] == "ICICI Prudential Nifty200 Value 30 ETF"
