@@ -1,4 +1,8 @@
 import streamlit as st
+from ui_theme import apply_theme
+
+st.set_page_config(page_title="TraderPrp", page_icon="📈", layout="wide")
+apply_theme()
 
 st.title("Historical Strategy Backtest")
 st.caption("Research-only historical testing for NSE/BSE cash equities.")
