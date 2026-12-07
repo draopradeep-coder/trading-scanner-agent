@@ -5,13 +5,21 @@ on:
     branches: [main, feature/testing-readiness, test-feature]
   pull_request:
     branches: [main]
+  # Scheduled workflows run from the repository's default branch. This becomes
+  # active after the tested test-feature changes are approved and merged.
+  schedule:
+    - cron: "0 15 * * 1-5" # 20:30 Asia/Kolkata, Monday-Friday
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   background-full-scan:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[launch-full-scan]')
+    if: >-
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[launch-full-scan]'))
+      || github.event_name == 'schedule'
+      || github.event_name == 'workflow_dispatch'
     concurrency:
       group: official-nse-bse-scanner-state
       cancel-in-progress: false
@@ -41,6 +49,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+      - name: Restore official bhavcopy archive cache
+        uses: actions/cache@v4
+        with:
+          path: .market_data_cache
+          key: official-bhavcopy-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            official-bhavcopy-${{ runner.os }}-
+
       - name: Run resumable NSE and BSE scan
         env:
           PYTHONUNBUFFERED: '1'
