@@ -98,3 +98,7 @@ def test_new_official_session_rescans_all_stocks(monkeypatch, tmp_path):
     assert summary["pending"] == 0
     checkpoint = (tmp_path / "scanner_progress.json").read_text()
     assert '"market_data_date": "2026-12-07"' in checkpoint
+    saved = __import__("json").loads(checkpoint)
+    assert saved["previous_session"]["scan_date"] == "2026-12-04"
+    assert len(saved["previous_session"]["candidates"]) == 2
+    assert {row["exchange"] for row in saved["previous_session"]["candidates"]} == {"NSE", "BSE"}
