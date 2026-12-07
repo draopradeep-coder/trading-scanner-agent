@@ -439,11 +439,16 @@ def _company_first_frame(rows, snap=None):
     return frame[ordered]
 
 
-def _stock_option_label(row):
+def _stock_option_label(row, snap=None):
     company = str(row.get("Company") or row.get("company_name") or "").strip()
     symbol = str(row.get("Symbol") or row.get("symbol") or "").strip()
     exchange = str(row.get("Exchange") or row.get("exchange") or "").strip()
-    if company and company.lower() not in ("nan", "none", "null") and company != symbol:
+    if (not company or company.isdigit() or company.lower() in ("nan", "none", "null")
+            or company == symbol):
+        match = _company_first_frame([row], snap)
+        if not match.empty:
+            company = str(match.iloc[0].get("Company") or match.iloc[0].get("company_name") or "").strip()
+    if company and company.lower() not in ("nan", "none", "null") and not company.isdigit() and company != symbol:
         return f"{company} ({symbol}) · {exchange}" if exchange else f"{company} ({symbol})"
     return f"{symbol} · {exchange}" if exchange else symbol
 
@@ -563,7 +568,7 @@ def intraday():
         return
     st.dataframe(_company_first_frame(rows), hide_index=True, use_container_width=True)
     symbols = [str(r["Symbol"]) for r in rows]
-    labels = {str(r["Symbol"]): _stock_option_label(r) for r in rows}
+    labels = {str(r["Symbol"]): _stock_option_label(r, snap) for r in rows}
     pick = st.selectbox("Inspect intraday candidate", symbols, format_func=lambda code: labels.get(str(code), str(code)), key="intraday_pick")
     row = next(r for r in rows if str(r["Symbol"]) == str(pick))
     stat_grid([("Rating", stars(row.get("Stars"))), ("Score", row.get("Score")),
@@ -623,7 +628,7 @@ def recs():
         st.info("No recommendations match the selected filters.")
         return
     st.dataframe(_company_first_frame(filtered, snap), hide_index=True, use_container_width=True)
-    labels = {str(r["Symbol"]): _stock_option_label(r) for r in filtered}
+    labels = {str(r["Symbol"]): _stock_option_label(r, snap) for r in filtered}
     pick = st.selectbox("Inspect a stock", [str(r["Symbol"]) for r in filtered], format_func=lambda code: labels.get(str(code), str(code)), key="recommendation_pick")
     row = next(r for r in filtered if str(r["Symbol"]) == str(pick))
     stat_grid([("Rating", stars(row.get("Stars"))), ("Score", row.get("Score")),
