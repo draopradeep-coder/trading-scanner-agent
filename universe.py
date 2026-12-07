@@ -69,10 +69,12 @@ def _parse_bse_api_payload(payload):
         raise ValueError("BSE API returned an empty or unexpected securities response.")
     df = _clean_columns(pd.DataFrame(payload))
     symbol_col = next((c for c in ("SCRIP_CD", "SCRIP_CODE", "SC_CODE", "CODE") if c in df.columns), None)
+    # SCRIP_NAME identifies the listed security (including ETFs); ISSUER_NAME
+    # can be only the AMC/issuer, e.g. "ICICI Prudential Mutual Fund".
     name_cols = [c for c in (
-        "ISSUER_NAME", "SCRIP_NAME", "SCRIPNAME", "NAME", "COMPANY_NAME",
-        "NAME_OF_COMPANY", "SECURITY_NAME", "SECURITYNAME", "SCRIP_NM",
-        "ISSUER", "ISSUERNAME", "LONG_NAME", "SCRIP_FULL_NAME",
+        "SCRIP_NAME", "SCRIP_FULL_NAME", "SCRIPNAME", "SECURITY_NAME",
+        "SECURITYNAME", "NAME_OF_COMPANY", "COMPANY_NAME", "NAME",
+        "SCRIP_NM", "LONG_NAME", "ISSUER_NAME", "ISSUER", "ISSUERNAME",
     ) if c in df.columns]
     isin_col = next((c for c in ("ISIN_NUMBER", "ISIN", "ISIN_CODE") if c in df.columns), None)
     group_col = next((c for c in ("GROUP", "SCRIP_GROUP") if c in df.columns), None)
