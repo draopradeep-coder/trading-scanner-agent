@@ -69,17 +69,28 @@ def _parse_bse_api_payload(payload):
         raise ValueError("BSE API returned an empty or unexpected securities response.")
     df = _clean_columns(pd.DataFrame(payload))
     symbol_col = next((c for c in ("SCRIP_CD", "SCRIP_CODE", "SC_CODE", "CODE") if c in df.columns), None)
-    name_col = next((c for c in (
-        "ISSUER_NAME", "SCRIP_NAME", "NAME", "COMPANY_NAME", "SECURITY_NAME",
-        "SCRIP_NM", "ISSUER", "LONG_NAME",
-    ) if c in df.columns), None)
+    name_cols = [c for c in (
+        "ISSUER_NAME", "SCRIP_NAME", "SCRIPNAME", "NAME", "COMPANY_NAME",
+        "NAME_OF_COMPANY", "SECURITY_NAME", "SECURITYNAME", "SCRIP_NM",
+        "ISSUER", "ISSUERNAME", "LONG_NAME", "SCRIP_FULL_NAME",
+    ) if c in df.columns]
     isin_col = next((c for c in ("ISIN_NUMBER", "ISIN", "ISIN_CODE") if c in df.columns), None)
     group_col = next((c for c in ("GROUP", "SCRIP_GROUP") if c in df.columns), None)
     if not symbol_col:
         raise ValueError("BSE scrip-code field not found in API response: " + ", ".join(df.columns))
+
+    # BSE endpoints vary by version: some return SCRIP_NAME, others ISSUER_NAME.
+    # Combine candidate columns row-by-row so a present-but-empty field cannot
+    # mask a populated company-name field later in the response.
+    company_names = pd.Series("", index=df.index, dtype="object")
+    for column in name_cols:
+        values = df[column].fillna("").astype(str).str.strip()
+        company_names = company_names.mask(company_names.eq("") & values.ne(""), values)
+    company_names = company_names.mask(company_names.str.lower().isin(["nan", "none", "null"]), "")
+
     out = pd.DataFrame({
         "symbol": df[symbol_col].astype(str).str.strip(),
-        "name": df[name_col].astype(str).str.strip() if name_col else "",
+        "name": company_names,
         "isin": df[isin_col].astype(str).str.strip() if isin_col else "",
         "exchange": "BSE",
         "series": df[group_col].astype(str).str.strip() if group_col else "",
