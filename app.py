@@ -628,6 +628,9 @@ def intraday():
                           chip("AVOID", "dn")]), unsafe_allow_html=True)
     st.caption("Confirmation needs live price, VWAP, opening range, volume and market direction.")
     rows = (snap or {}).get("intraday", [])
+    prior = (snap or {}).get("previous_session", {}) or {}
+    if prior.get("scan_date"):
+        st.caption(f"Compared with {prior['scan_date']}: Selection is NEW if the stock was not among the previous session's qualifying candidates, or RETAINED if it still qualifies. These labels do not force stock rotation.")
     if not rows:
         awaiting("Intraday reference candidates", ["Symbol", "Exchange", "Stars", "Score", "Entry ref", "Stop-loss", "Targets"])
         footer()
@@ -656,6 +659,9 @@ def swing():
     if not gate(snap, "Swing picks"):
         return
     rows = (snap or {}).get("swing", [])
+    prior = (snap or {}).get("previous_session", {}) or {}
+    if prior.get("scan_date"):
+        st.caption(f"Compared with {prior['scan_date']}: Selection is NEW or RETAINED based on the previous session's qualifying candidates. Scores are recalculated from the latest official daily data.")
     if not rows:
         awaiting("Swing candidates", ["Symbol", "Stars", "Entry ref", "Stop-loss", "T1", "T2", "T3"])
         return
@@ -688,6 +694,9 @@ def recs():
         selected_exchanges = b.multiselect("Exchange", ["NSE", "BSE"], default=["NSE", "BSE"])
         min_score = d.slider("Minimum score", 0, 100, 40, 5)
     rows = (snap or {}).get("recommendations", [])
+    prior = (snap or {}).get("previous_session", {}) or {}
+    if prior.get("scan_date"):
+        st.caption(f"Daily selection comparison: {prior.get('scan_date')} → {snap.get('scan_date')}. NEW = not on the previous qualifying list; RETAINED = still qualifies. Score change is shown in the table.")
     filtered = [r for r in rows if r.get("Stars") in selected_stars
                 and r.get("Exchange") in selected_exchanges and _int(r.get("Score")) >= min_score]
     if not filtered:
