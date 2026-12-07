@@ -4,6 +4,14 @@ import pandas as pd
 import scanner_engine as se
 
 
+def _verified_market_history():
+    frame = pd.DataFrame({
+        "Date": ["2026-12-07"], "Open": [10.0], "High": [11.0],
+        "Low": [9.0], "Close": [10.5], "Volume": [1000],
+    })
+    return {"NSE:REFERENCE": frame, "BSE:REFERENCE": frame}
+
+
 def test_canonical_key_strips_exchange_suffix():
     assert se._canonical_key({"exchange": "nse", "symbol": "abc.NS"}) == "NSE:ABC"
     assert se._canonical_key({"exchange": "BSE", "symbol": "abc.BO"}) == "BSE:ABC"
@@ -23,7 +31,7 @@ def test_scan_batch_deduplicates_normalized_universe_and_counts_pending():
     with tempfile.TemporaryDirectory() as tmp:
         state_file = tmp + "/progress.json"
         with patch.object(se, "STATE_FILE", state_file), patch.object(se, "_scan_one_status", fake_scan):
-            candidates, summary, status = se.scan_batch(universe, batch_size=1000, workers=2, market_history={})
+            candidates, summary, status = se.scan_batch(universe, batch_size=1000, workers=2, market_history=_verified_market_history())
             assert len(outcomes) == 2
             assert summary["requested"] == 2
             assert summary["analyzed"] == 2
