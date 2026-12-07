@@ -27,14 +27,19 @@ def build_app_snapshot(progress):
         if exchange in exchange_counts:
             exchange_counts[exchange] += 1
         result = record.get("result") if isinstance(record.get("result"), dict) else {}
-        symbol = str(result.get("symbol") or symbol).strip().upper()
+        symbol = str(result.get("symbol") or record.get("symbol") or symbol).strip().upper()
         if not symbol:
             continue
         status = str(record.get("status", "pending")).lower()
-        universe_rows.append({"Symbol": symbol, "Exchange": exchange, "Status": status,
+        company_name = str(record.get("company_name") or result.get("company_name") or "").strip()
+        if company_name.lower() in ("nan", "none", "null") or company_name.isdigit():
+            company_name = ""
+        display_name = company_name or "Name unavailable"
+        universe_rows.append({"Company": display_name, "Symbol": symbol, "Exchange": exchange,
+                              "Status": status,
                               "Last data date": result.get("data_date", progress.get("scan_date", ""))})
         if status == "failed":
-            failures.append({"Symbol": symbol, "Exchange": exchange,
+            failures.append({"Company": display_name, "Symbol": symbol, "Exchange": exchange,
                              "Reason": str(record.get("reason", "Analysis failed"))[:180],
                              "Time": progress.get("updated", "")})
         if status != "analyzed" or not result:
@@ -58,7 +63,8 @@ def build_app_snapshot(progress):
         if not reasons:
             reasons.append("Technical score from official EOD OHLCV")
         analysed.append({
-            "Symbol": symbol, "Exchange": exchange, "Stars": _stars(score), "Score": score,
+            "Company": display_name, "Symbol": symbol, "Exchange": exchange,
+            "Stars": _stars(score), "Score": score,
             "Price": _num(result.get("price")), "Previous close": _num(result.get("previous_close")),
             "Change %": _num(result.get("change_pct"), default=None),
             "Above EMA 20": _num(result.get("price")) > _num(result.get("sma20")),
