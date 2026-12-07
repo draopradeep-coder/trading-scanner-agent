@@ -1,4 +1,5 @@
 import streamlit as st
+from ui_theme import apply_theme
 import pandas as pd
 import json
 import hashlib
@@ -8,6 +9,8 @@ from market_regime import detect_market_regime
 from paper_signal_journal import record_signal, load_journal
 
 st.set_page_config(page_title="TraderPrp | Automatic Scanner",layout="wide")
+
+apply_theme()
 st.title("Automatic Stock Scanner")
 st.caption("Daily-bar momentum and swing candidates across the loaded NSE/BSE cash-equity universe. Not intraday live signals.")
 st.caption("Scanner data: official NSE/BSE CM-UDiFF daily bhavcopy archives | no Yahoo Finance price feed")
