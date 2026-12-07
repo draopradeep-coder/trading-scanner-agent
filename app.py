@@ -355,6 +355,37 @@ a[data-testid="stPageLink-NavLink"]:hover{border-color:#45bfff;background:#10243
  div[data-testid="stMetricValue"]{font-size:1.35rem}
 }
 
+
+/* Radar-inspired light dashboard skin */
+:root{--bg:#faf9f6;--panel:#ffffff;--line:#e7e6e2;--txt:#1c2030;--mut:#74798a;--up:#16805a;--dn:#c94d58;--wait:#a97818;--info:#7651db}
+.stApp{background:var(--bg)!important;color:var(--txt)!important}
+[data-testid="stAppViewContainer"],[data-testid="stHeader"]{background:var(--bg)!important}
+[data-testid="stSidebar"]{background:#fff!important;border-right:1px solid var(--line)!important}
+[data-testid="stSidebar"] *{color:#34394a!important}
+.stApp h1,.stApp h2,.stApp h3,.stApp p,.stApp label,.stApp li{color:var(--txt)!important}
+.stApp h1{-webkit-text-fill-color:var(--txt)!important;background:none!important;font-size:clamp(1.8rem,3vw,2.5rem)!important;letter-spacing:-.045em!important}
+.stApp h2{font-size:1.08rem!important}
+[data-testid="stCaptionContainer"],.stCaption{color:var(--mut)!important}
+div[data-testid="stMetric"]{background:#fff!important;border:1px solid var(--line)!important;border-radius:13px!important;box-shadow:none!important;padding:15px 17px!important}
+div[data-testid="stMetric"]:nth-child(1){background:#fff5cc!important}
+div[data-testid="stMetricLabel"]{color:#686d7b!important}
+div[data-testid="stMetricValue"]{color:var(--txt)!important}
+[data-testid="stDataFrame"],[data-testid="stTable"],[data-testid="stExpander"]{background:#fff!important;border:1px solid var(--line)!important;border-radius:13px!important;box-shadow:none!important}
+[data-testid="stDataFrame"] [role="grid"]{background:#fff!important}
+.stButton>button,.stFormSubmitButton>button,.stDownloadButton>button{background:#f0ebff!important;color:#5636b8!important;border:1px solid #e1d8ff!important;box-shadow:none!important}
+input,textarea,[data-baseweb="select"]>div,[data-testid="stNumberInput"] input{background:#fff!important;color:var(--txt)!important;border-color:var(--line)!important}
+.tp-bar,.tp-cell{background:#fff!important;border-color:var(--line)!important;box-shadow:none!important}
+.tp-up{color:#16805a!important;background:#e6f5ed!important;border-color:#c6e8d5!important}
+.tp-dn{color:#c94d58!important;background:#fff0f1!important;border-color:#f2d2d5!important}
+.tp-wait{color:#8b6518!important;background:#fff7e5!important;border-color:#f0dfb7!important}
+.tp-info{color:#6545c2!important;background:#f0ebff!important;border-color:#ded4ff!important}
+.radar-marketline{display:flex;gap:10px 22px;flex-wrap:wrap;margin:.6rem 0 1.1rem;padding:13px 15px;background:#fff;border:1px solid var(--line);border-radius:12px;color:var(--mut);font-size:.82rem}
+.radar-marketline b{color:var(--txt);margin-left:5px}.radar-muted{color:var(--mut)}
+[data-baseweb="tab-list"]{gap:8px;border-bottom:1px solid var(--line)}
+[data-baseweb="tab"]{color:#666b7a!important;font-weight:650!important}
+[data-baseweb="tab"][aria-selected="true"]{color:#7651db!important;border-bottom-color:#7651db!important}
+@media(max-width:700px){.block-container{padding:1rem .8rem 3rem!important}div[data-testid="stMetric"]{padding:11px 12px!important}}
+
 </style>
 """
 DATA_TYPES = {"official_eod": ("Official end-of-day", "info"), "delayed": ("Delayed", "wait"),
@@ -572,50 +603,109 @@ def footer():
 
 # ============================================================ pages
 def home():
-    snap = begin("TraderPrp", "Scan the whole market first, then pick your trades")
-    ready = gate(snap, "Intraday and swing picks", compact=True)
-    st.subheader("Go to")
-    for k in ("intraday", "swing", "recs", "monitor"):
-        nav_link(k)
-    st.subheader("Market")
-    market = (snap or {}).get("market", {}) or {}
-    regime = market.get("regime")
-    if regime:
-        st.markdown(chip(regime, REGIME_KIND.get(regime, "wait")) + f"  {html.escape(str(market.get('why', '')))}",
-                    unsafe_allow_html=True)
-        stat_grid([("NIFTY 50", market.get("nifty", "—")), ("BANK NIFTY", market.get("banknifty", "—")),
-                   ("Breadth", market.get("breadth", "—"))])
-    else:
-        st.caption("Index regime and index quotes are not populated by the current verified checkpoint.")
-    breadth = (snap or {}).get("breadth") or {}
-    if breadth:
-        st.subheader("Official EOD market breadth")
-        stat_grid([
-            ("Advancing", breadth.get("Advancing", "—")),
-            ("Declining", breadth.get("Declining", "—")),
-            ("Unchanged", breadth.get("Unchanged", "—")),
-            ("Advance / decline", breadth.get("A/D ratio", "—")),
-            ("Above EMA 20", breadth.get("Above EMA 20", "—")),
-            ("Above EMA 50", breadth.get("Above EMA 50", "—")),
-        ])
-        st.caption(
-            f"Calculated from {breadth.get('Stocks with change data', 0):,} stocks with verified previous-close data. "
-            "Failed and pending symbols are excluded; figures are end-of-day, not live."
-        )
-    if ready:
-        for key, label in (("intraday", "Top intraday candidates"), ("swing", "Top swing candidates"),
-                           ("recommendations", "Best-rated stocks")):
-            st.subheader(label)
-            show_table(snap, key, label, [])
-    st.subheader("Sector leaders")
-    show_table(snap, "sectors", "Sector leaders", [])
-    st.subheader("Priority watchlist")
-    st.markdown(" ".join(chip(s, "info") for s in get_watchlist()), unsafe_allow_html=True)
-    st.caption("Your focus stocks. They never change scanner ratings.")
-    st.subheader("Scanner coverage")
-    coverage(snap)
-    footer()
+    """Radar-inspired dashboard, powered only by the verified TraderPrp snapshot."""
+    snap = begin("Trade smarter, at a glance.", "NSE + BSE cash equities · Your watchlist, market ideas and market context.")
+    if snap is None:
+        st.info("The dashboard is waiting for a verified official NSE+BSE checkpoint. No sample prices or invented recommendations are displayed.")
+        nav_link("scanner")
+        footer()
+        return
 
+    g = gate_check(snap)
+    coverage_data = snap.get("coverage", {}) or {}
+    market = snap.get("market", {}) or {}
+    breadth_data = snap.get("breadth", {}) or {}
+    watchlist = get_watchlist()
+
+    st.markdown(
+        f'<div class="tp-bar {"up" if g["ready"] else "wait"}">'
+        f'{chip("SCAN READY" if g["ready"] else "SCAN INCOMPLETE", "up" if g["ready"] else "wait")}'
+        f'<span>Official EOD session <b>{html.escape(str(snap.get("scan_date", "Unavailable")))}</b></span>'
+        f'<span>Data type <b>End-of-day · not live quotes</b></span></div>',
+        unsafe_allow_html=True,
+    )
+
+    metrics = st.columns(4)
+    metrics[0].metric("NSE + BSE universe", f'{_int(coverage_data.get("Universe")):,}')
+    metrics[1].metric("Stocks analysed", f'{_int(coverage_data.get("Analysed")):,}')
+    metrics[2].metric("Failed / excluded", f'{_int(coverage_data.get("Failed")):,}')
+    metrics[3].metric("Pending", f'{_int(coverage_data.get("Pending")):,}')
+
+    if market.get("regime"):
+        st.markdown(
+            chip(market["regime"], REGIME_KIND.get(market["regime"], "wait"))
+            + f' <span class="radar-muted">{html.escape(str(market.get("why", "")))}</span>',
+            unsafe_allow_html=True,
+        )
+    st.markdown(
+        f'<div class="radar-marketline"><span>NIFTY 50 <b>{html.escape(str(market.get("nifty", "—")))}</b></span>'
+        f'<span>BANK NIFTY <b>{html.escape(str(market.get("banknifty", "—")))}</b></span>'
+        f'<span>Advance / decline <b>{html.escape(str(breadth_data.get("A/D ratio", "—")))}</b></span>'
+        f'<span>Watchlist <b>{len(watchlist)} stocks</b></span></div>',
+        unsafe_allow_html=True,
+    )
+
+    intraday_rows = snap.get("intraday", []) or []
+    swing_rows = snap.get("swing", []) or []
+    news_rows = snap.get("news", []) or []
+
+    tab_intraday, tab_swing, tab_news = st.tabs(["Intraday", "Swing Trading", "Latest News"])
+    with tab_intraday:
+        st.subheader("Intraday watchlist")
+        st.caption("Strongest candidates from the latest official daily scan. These are reference levels, not live intraday signals.")
+        if not g["ready"]:
+            st.warning("Intraday candidates remain locked until the full NSE+BSE scan is complete and current.")
+        elif intraday_rows:
+            st.dataframe(_company_first_frame(intraday_rows, snap), hide_index=True, use_container_width=True)
+            st.page_link(PAGES["intraday"], label="Open full Intraday Trade Plan", icon="⚡")
+        else:
+            awaiting("Intraday candidates", ["Company", "Symbol", "Rating", "Entry reference", "Stop-loss", "Targets"])
+
+    with tab_swing:
+        st.subheader("Swing watchlist")
+        st.caption("Multi-day candidates ranked from official end-of-day data.")
+        if not g["ready"]:
+            st.warning("Swing candidates remain locked until the full NSE+BSE scan is complete and current.")
+        elif swing_rows:
+            st.dataframe(_company_first_frame(swing_rows, snap), hide_index=True, use_container_width=True)
+            st.page_link(PAGES["swing"], label="Open full Swing Trade Plan", icon="📈")
+        else:
+            awaiting("Swing candidates", ["Company", "Symbol", "Rating", "Entry reference", "Stop-loss", "Targets"])
+
+    with tab_news:
+        st.subheader("Latest News")
+        if news_rows:
+            for item in news_rows[:10]:
+                if not isinstance(item, dict):
+                    continue
+                title = str(item.get("title") or item.get("headline") or "").strip()
+                if title:
+                    st.markdown(f"**{html.escape(title)}**")
+                    st.caption(html.escape(str(item.get("source") or item.get("published_at") or "Source metadata unavailable")))
+        else:
+            st.info("A verified news provider is not connected yet. Current headlines are not fabricated or replaced with sample stories.")
+
+    st.subheader("Priority watchlist")
+    if watchlist:
+        st.markdown(" ".join(chip(symbol, "info") for symbol in watchlist), unsafe_allow_html=True)
+    else:
+        st.caption("Your priority watchlist is empty.")
+    st.page_link(PAGES["watch"], label="Manage priority watchlist", icon="📌")
+
+    st.subheader("Market snapshot")
+    if breadth_data:
+        stat_grid([
+            ("Advancing", breadth_data.get("Advancing", "—")),
+            ("Declining", breadth_data.get("Declining", "—")),
+            ("Unchanged", breadth_data.get("Unchanged", "—")),
+            ("Above EMA 20", breadth_data.get("Above EMA 20", "—")),
+            ("Above EMA 50", breadth_data.get("Above EMA 50", "—")),
+            ("Classification", breadth_data.get("Classification", "—")),
+        ])
+    else:
+        st.caption("Market breadth is not present in this verified snapshot.")
+    st.caption("Dashboard data is sourced from the saved official NSE+BSE end-of-day checkpoint. No broker connection or order execution.")
+    footer()
 
 def intraday():
     snap = begin("Intraday plan", "Candidates for the next session")
