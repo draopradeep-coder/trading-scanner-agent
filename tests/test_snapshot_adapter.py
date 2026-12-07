@@ -48,6 +48,25 @@ def test_adapter_maps_full_coverage_and_failures_without_hiding_valid_rows():
 def test_adapter_never_labels_eod_as_live():
     assert build_app_snapshot(_checkpoint())["data_type"] == "official_eod"
 
+
+def test_adapter_marks_new_and_retained_candidates_against_prior_session():
+    data = _checkpoint()
+    data["previous_session"] = {
+        "scan_date": "2026-12-03",
+        "candidates": [
+            {"exchange": "NSE", "symbol": "AAA", "score": 80},
+            {"exchange": "NSE", "symbol": "OLD", "score": 75},
+        ],
+    }
+    snap = build_app_snapshot(data)
+    by_symbol = {row["Symbol"]: row for row in snap["recommendations"]}
+    assert by_symbol["AAA"]["Selection"] == "RETAINED"
+    assert by_symbol["AAA"]["Score change"] == 6
+    assert by_symbol["CCC"]["Selection"] == "NEW"
+    assert by_symbol["CCC"]["Score change"] is None
+    assert snap["previous_session"]["scan_date"] == "2026-12-03"
+    assert snap["previous_session"]["candidate_count"] == 2
+
 def test_adapter_rejects_unverified_sources():
     data = _checkpoint()
     data["data_source"] = "Yahoo Finance"
