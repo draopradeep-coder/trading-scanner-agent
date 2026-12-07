@@ -317,11 +317,34 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2, market_h
     # Rebuild it only when the actual official market session advances or the
     # loaded NSE/BSE universe changes.
     prior_market_date = str(state.get("market_data_date") or state.get("scan_date") or "")
-    if (
-        state.get("universe_fingerprint") != fingerprint
-        or state.get("data_source") != DATA_SOURCE_ID
-        or prior_market_date != latest_session
-    ):
+    universe_changed = state.get("universe_fingerprint") != fingerprint
+    source_changed = state.get("data_source") != DATA_SOURCE_ID
+    session_changed = prior_market_date != latest_session
+    if universe_changed or source_changed or session_changed:
+        # Keep a compact comparison of the previous session's strongest valid
+        # candidates before resetting the daily technical results. This lets
+        # the UI show which ideas are genuinely new versus still qualifying.
+        previous_session = None
+        if session_changed and not universe_changed and not source_changed:
+            previous_rows = []
+            for record in state.get("records", {}).values():
+                if not isinstance(record, dict) or record.get("status") != "analyzed" or not record.get("candidate"):
+                    continue
+                result = record.get("result")
+                if not isinstance(result, dict):
+                    continue
+                previous_rows.append({
+                    "exchange": str(result.get("exchange") or record.get("exchange") or "").upper(),
+                    "symbol": str(result.get("symbol") or record.get("symbol") or "").upper(),
+                    "company_name": str(result.get("company_name") or record.get("company_name") or ""),
+                    "score": int(result.get("score") or 0),
+                    "price": result.get("price"),
+                })
+            previous_rows.sort(key=lambda item: item["score"], reverse=True)
+            previous_session = {
+                "scan_date": prior_market_date,
+                "candidates": previous_rows[:500],
+            }
         state = {
             "records": {},
             "universe_total": len(rows),
@@ -329,7 +352,8 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2, market_h
             "data_source": DATA_SOURCE_ID,
             "scan_date": scan_date,
             "market_data_date": latest_session,
-            "scan_started_at": datetime.now(ZoneInfo("Asia/Kolkata")).isoformat()
+            "scan_started_at": datetime.now(ZoneInfo("Asia/Kolkata")).isoformat(),
+            "previous_session": previous_session,
         }
 
     records = state.get("records", {})
