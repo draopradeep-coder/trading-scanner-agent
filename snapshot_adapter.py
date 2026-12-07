@@ -11,6 +11,23 @@ def _num(value, default=0.0):
 def _stars(score):
     return 5 if score >= 85 else 4 if score >= 70 else 3 if score >= 55 else 2 if score >= 40 else 1
 
+def _normalise_code(value):
+    code = str(value or "").strip().upper().replace(",", "")
+    if code.endswith(".0") and code[:-2].isdigit():
+        code = code[:-2]
+    return code.removesuffix(".NS").removesuffix(".BO")
+
+
+def _load_company_name_lookup():
+    # The cached resolver enriches older checkpoints whose BSE records only
+    # contain numeric scrip codes, using current BSE/FYERS security masters.
+    try:
+        from trade_plan_helpers import _company_name_map
+        return _company_name_map()
+    except Exception:
+        return {}
+
+
 def build_app_snapshot(progress):
     if not isinstance(progress, dict) or progress.get("data_source") != SOURCE:
         return None
@@ -18,6 +35,7 @@ def build_app_snapshot(progress):
     if not isinstance(records, dict) or not records:
         return None
     analysed, failures, universe_rows = [], [], []
+    company_names = _load_company_name_lookup()
     exchange_counts = {"NSE": 0, "BSE": 0}
     for key, record in records.items():
         if not isinstance(record, dict):
@@ -34,7 +52,9 @@ def build_app_snapshot(progress):
         company_name = str(record.get("company_name") or result.get("company_name") or "").strip()
         if company_name.lower() in ("nan", "none", "null") or company_name.isdigit():
             company_name = ""
-        display_name = company_name or "Name unavailable"
+        if not company_name:
+            company_name = company_names.get((exchange, _normalise_code(symbol)), "")
+        display_name = company_name or f"Name unavailable ({symbol})"
         universe_rows.append({"Company": display_name, "Symbol": symbol, "Exchange": exchange,
                               "Status": status,
                               "Last data date": result.get("data_date", progress.get("scan_date", ""))})
