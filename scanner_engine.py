@@ -27,7 +27,12 @@ def _load_remote_progress():
 
     payload_text = None
     try:
-        response = requests.get(REMOTE_STATE_URL, timeout=(3, 8))
+        response = requests.get(
+            REMOTE_STATE_URL,
+            headers={"Cache-Control": "no-cache", "Pragma": "no-cache"},
+            params={"refresh": str(int(now))},
+            timeout=(3, 8),
+        )
         if response.status_code == 404:
             response.raise_for_status()
         response.raise_for_status()
