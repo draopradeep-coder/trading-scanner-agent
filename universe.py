@@ -179,12 +179,77 @@ def _fetch_bse_fyers_master():
     out.attrs["source_warning"] = f"BSE universe loaded from FYERS public symbol master ({len(out)} rows)."
     return out
 
+def _is_descriptive_company_name(value, symbol=""):
+    name = str(value or "").strip()
+    if not name or name.lower() in ("nan", "none", "null", "<na>"):
+        return False
+    compact = name.replace(",", "").replace(".", "", 1).strip()
+    if compact.isdigit():
+        return False
+    return _normalise_bse_key(name) != _normalise_bse_key(symbol)
+
+
+def _normalise_bse_key(value):
+    code = str(value or "").strip().upper().replace(",", "")
+    if code.endswith(".0") and code[:-2].isdigit():
+        code = code[:-2]
+    return code
+
+
+def _enrich_bse_names_with_fyers(bse_frame, fyers_frame=None):
+    """Resolve BSE numeric scrip codes to descriptive FYERS names via ISIN/ticker."""
+    if bse_frame is None or bse_frame.empty:
+        return bse_frame
+    result = bse_frame.copy()
+    if "name" not in result.columns:
+        result["name"] = ""
+    if fyers_frame is None:
+        try:
+            fyers_frame = _fetch_bse_fyers_master()
+        except Exception:
+            return result
+    if fyers_frame is None or fyers_frame.empty:
+        return result
+
+    fyers_by_isin, fyers_by_symbol = {}, {}
+    for row in fyers_frame.to_dict("records"):
+        symbol = _normalise_bse_key(row.get("symbol", ""))
+        isin = str(row.get("isin", "") or "").strip().upper()
+        name = str(row.get("name", "") or "").strip()
+        if not _is_descriptive_company_name(name, symbol):
+            continue
+        if isin:
+            fyers_by_isin[isin] = name
+        if symbol:
+            fyers_by_symbol[symbol] = name
+
+    for index, row in result.iterrows():
+        symbol = _normalise_bse_key(row.get("symbol", ""))
+        current = str(row.get("name", "") or "").strip()
+        if _is_descriptive_company_name(current, symbol):
+            # A BSE field containing a trading ticker is not a company name.
+            ticker_match = fyers_by_symbol.get(_normalise_bse_key(current))
+            if ticker_match and ticker_match != current:
+                result.at[index, "name"] = ticker_match
+            continue
+        isin = str(row.get("isin", "") or "").strip().upper()
+        resolved = fyers_by_isin.get(isin) if isin else None
+        if not resolved:
+            resolved = fyers_by_symbol.get(_normalise_bse_key(current)) if current else None
+        if resolved:
+            result.at[index, "name"] = resolved
+    return result
+
+
 def fetch_bse_universe():
-    """Prefer BSE beta API, then public masters, then legacy API."""
+    """Prefer BSE beta API, then public masters, then legacy API; enrich issuer names."""
     failures = []
     for loader in (_fetch_bse_beta, _fetch_bse_master_fallback, _fetch_bse_fyers_master):
         try:
-            return loader()
+            data = loader()
+            if loader is not _fetch_bse_fyers_master:
+                data = _enrich_bse_names_with_fyers(data)
+            return data
         except Exception as exc:
             failures.append(f"{loader.__name__}: {str(exc)[:220]}")
     try:
@@ -195,6 +260,7 @@ def fetch_bse_universe():
         )
         response.raise_for_status()
         data = _parse_bse_api_payload(response.json())
+        data = _enrich_bse_names_with_fyers(data)
         data.attrs["source_warning"] = "BSE beta and mirrors unavailable; loaded from legacy API."
         return data
     except Exception as exc:
