@@ -19,7 +19,7 @@ def _history(session_date):
 def _prior_state(universe, session_date):
     keys = [f"{row.exchange}:{row.symbol}" for row in universe.itertuples()]
     fingerprint = hashlib.sha256(
-        (scanner_engine.DATA_SOURCE_ID + "\\n" + "\\n".join(keys)).encode()
+        (scanner_engine.DATA_SOURCE_ID + "\n" + "\n".join(keys)).encode()
     ).hexdigest()
     records = {
         key: {
