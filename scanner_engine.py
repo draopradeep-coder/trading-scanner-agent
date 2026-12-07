@@ -358,6 +358,7 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2, market_h
             records[key] = {
                 "symbol": str(row.get("symbol", "")),
                 "exchange": str(row.get("exchange", "")),
+                "company_name": str(row.get("name", "")).strip(),
                 "retry_count": int(previous.get("retry_count", 0)) + (1 if previous.get("status") == "failed" else 0),
                 "status": outcome["status"],
                 "reason": outcome.get("reason", ""),
