@@ -1,9 +1,12 @@
 import streamlit as st
+from ui_theme import apply_theme
 import pandas as pd
 from trade_plan_helpers import load_trade_plan_candidates
 from trade_management import update_trade_status
 from trade_monitor_store import load_saved_trades, save_trade_rows
 st.set_page_config(page_title="TraderPrp | Stock Recommendations",page_icon="🎯",layout="wide")
+
+apply_theme()
 st.title("🎯 Stock Recommendations")
 st.caption("Ranked technical watchlist from successfully analysed stocks · NSE/BSE cash equities")
 progress,df,error=load_trade_plan_candidates(200,40)
