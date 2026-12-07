@@ -1,4 +1,11 @@
+import pytest
+import snapshot_adapter
 from snapshot_adapter import build_app_snapshot
+
+
+@pytest.fixture(autouse=True)
+def prevent_network_name_lookup(monkeypatch):
+    monkeypatch.setattr(snapshot_adapter, "_load_company_name_lookup", lambda: {})
 
 def _checkpoint():
     return {
@@ -52,3 +59,34 @@ def test_adapter_reports_pending_symbols():
     snap = build_app_snapshot(data)
     assert snap["scan_status"] == "partial"
     assert snap["coverage"]["Pending"] == 1
+
+
+
+def test_snapshot_resolves_legacy_bse_numeric_scrip_code(monkeypatch):
+    data = _checkpoint()
+    data["universe_total"] = 4
+    data["records"]["BSE:544275"] = {
+        "status": "analyzed",
+        "symbol": "544275",
+        "exchange": "BSE",
+        "company_name": "544275",
+        "result": {
+            "symbol": "544275", "exchange": "BSE", "company_name": "544275",
+            "price": 15.5, "previous_close": 15.2, "change_pct": 1.97,
+            "entry": 15.5, "stop_loss": 15.0, "target1": 16.0,
+            "target2": 16.5, "target3": 17.0, "score": 70,
+            "rsi14": 60, "atr14": 0.3, "volume_ratio": 1.4,
+            "breakout20": True, "trend_up": True, "data_date": "2026-12-04",
+            "quality_warnings": [],
+        },
+    }
+    monkeypatch.setattr(
+        snapshot_adapter, "_load_company_name_lookup",
+        lambda: {("BSE", "544275"): "ICICI Prudential Nifty200 Value 30 ETF"},
+    )
+
+    snap = build_app_snapshot(data)
+    row = next(item for item in snap["recommendations"] if item["Symbol"] == "544275")
+    assert row["Company"] == "ICICI Prudential Nifty200 Value 30 ETF"
+    universe_row = next(item for item in snap["universe"] if item["Symbol"] == "544275")
+    assert universe_row["Company"] == "ICICI Prudential Nifty200 Value 30 ETF"
