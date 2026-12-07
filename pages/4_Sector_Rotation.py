@@ -1,8 +1,11 @@
 import streamlit as st
+from ui_theme import apply_theme
 import pandas as pd
 from sector_rotation import fetch_sector_rotation
 
 st.set_page_config(page_title="TraderPrp | Sector Rotation",page_icon="🏭",layout="wide")
+
+apply_theme()
 st.title("🏭 Sector Strength & Rotation")
 st.caption("Ranks Indian sector indices by 20- and 50-session performance and trend alignment.")
 if st.button("🔄 Refresh Sector Analysis",type="primary",use_container_width=True):
