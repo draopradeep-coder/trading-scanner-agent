@@ -48,8 +48,17 @@ def _write(name, obj):
         return False
 
 
+def refresh_scanner_checkpoint():
+    """Force the next dashboard read to fetch the newest published checkpoint."""
+    try:
+        import scanner_engine
+        scanner_engine._REMOTE_PROGRESS_CACHE = {"expires": 0.0, "payload": None}
+    except Exception:
+        pass
+
+
 def load_snapshot():
-    """Prefer the durable verified scanner checkpoint; keep local JSON as fallback."""
+    """Read the newest durable NSE+BSE checkpoint; local JSON is fallback only."""
     try:
         from snapshot_adapter import load_official_snapshot
         snap = load_official_snapshot()
@@ -375,10 +384,14 @@ def nav_link(key):
 
 
 def begin(title, sub=""):
-    """Header + data-freshness bar. Returns the validated snapshot, or None."""
+    """Header + freshness controls. Each page open reads the newest published checkpoint."""
     st.title(title)
     if sub:
         st.caption(sub)
+    if st.button("↻ Refresh scanner data", key="refresh_scanner_" + re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")):
+        refresh_scanner_checkpoint()
+        st.rerun()
+    st.caption("Checks the latest published official NSE+BSE scan. This does not start a new scan.")
     snap = load_snapshot()
     if snap is None:
         st.markdown(f'<div class="tp-bar">{chip("NO DATA")}<span>No validated scan yet. '
