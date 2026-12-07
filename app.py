@@ -446,8 +446,10 @@ def begin(title, sub=""):
     cols[2].metric("Pending", f'{details["pending"]:,}')
     cols[3].metric("Universe", f'{details["total"]:,}')
     st.progress(min(details["percent"] / 100, 1.0), text=f'{details["percent"]:.1f}% accounted for')
-    if details["freshness"] != "LATEST COMPLETED SESSION":
+    if details["freshness"] == "PREVIOUS SESSION":
         st.warning("These are previous-session results. Wait for the next official NSE and BSE bhavcopy and completed scan before treating them as current.")
+    elif details["freshness"] == "FRESHNESS UNVERIFIED":
+        st.warning("The market session date could not be verified. Treat these results as stale until freshness can be confirmed.")
     if details["pending"] or details["failed"]:
         st.caption(f'{details["accounted"]:,} of {details["total"]:,} stocks accounted for; '
                    f'{details["failed"]:,} failed and {details["pending"]:,} remain pending. '
