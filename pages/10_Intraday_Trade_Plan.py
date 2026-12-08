@@ -3,6 +3,7 @@ from datetime import time
 
 import pandas as pd
 import streamlit as st
+from ui_theme import apply_theme
 
 from public_intraday_feed import fetch_intraday_bars
 from live_intraday_strategy import evaluate_live_setup
@@ -11,6 +12,8 @@ from trade_management import update_trade_status
 from trade_monitor_store import load_saved_trades, save_trade_rows
 
 st.set_page_config(page_title="TraderPrp | Live Intraday Suggestions", page_icon="⚡", layout="wide")
+
+apply_theme()
 st.title("⚡ Live Intraday Strategy Suggestions")
 st.caption("NSE cash equities · 1-minute candles · VWAP + 15-minute opening range breakout + EMA trend + volume confirmation")
 

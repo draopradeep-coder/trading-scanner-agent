@@ -1,9 +1,12 @@
 import streamlit as st
+from ui_theme import apply_theme
 import pandas as pd
 from universe import load_full_universe
 from market_breadth import analyze_breadth
 
 st.set_page_config(page_title="TraderPrp | Market Breadth", page_icon="📊", layout="wide")
+
+apply_theme()
 st.title("📊 Market Breadth Analysis")
 st.caption("Market participation across the deduplicated cash-equity universe using daily adjusted prices.")
 

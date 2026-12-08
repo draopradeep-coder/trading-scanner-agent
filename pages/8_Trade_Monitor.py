@@ -1,11 +1,14 @@
 import json
 import streamlit as st
+from ui_theme import apply_theme
 import pandas as pd
 from trade_management import update_trade_status
 from trade_monitor_store import load_saved_trades, save_trade_rows
 from trade_plan_helpers import _attach_company_names
 
 st.set_page_config(page_title="TraderPrp | Trade Monitor", page_icon="📋", layout="wide")
+
+apply_theme()
 st.title("📋 Trade Monitor")
 st.caption("One shared paper-trade book for Stock Recommendations and both trade-plan pages. Prices are entered manually; no live quote feed, broker connection or orders.")
 

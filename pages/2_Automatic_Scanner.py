@@ -1,4 +1,5 @@
 import streamlit as st
+from ui_theme import apply_theme
 import pandas as pd
 import json
 import hashlib
@@ -8,6 +9,8 @@ from market_regime import detect_market_regime
 from paper_signal_journal import record_signal, load_journal
 
 st.set_page_config(page_title="TraderPrp | Automatic Scanner",layout="wide")
+
+apply_theme()
 st.title("Automatic Stock Scanner")
 st.caption("Daily-bar momentum and swing candidates across the loaded NSE/BSE cash-equity universe. Not intraday live signals.")
 st.caption("Scanner data: official NSE/BSE CM-UDiFF daily bhavcopy archives | no Yahoo Finance price feed")
@@ -328,6 +331,16 @@ if candidates is not None and not candidates.empty:
         ),
         axis=1,
     )
+    # Older checkpoints may have only BSE numeric codes. Use the shared
+    # ISIN/ticker-enriched resolver for those unresolved legacy rows.
+    unresolved_bse = (
+        candidates["exchange"].astype(str).str.upper().eq("BSE")
+        & candidates["company_name"].astype(str).str.startswith("Name unavailable")
+    )
+    if unresolved_bse.any():
+        from trade_plan_helpers import _attach_company_names
+        resolved = _attach_company_names(candidates.loc[unresolved_bse])
+        candidates.loc[unresolved_bse, "company_name"] = resolved["company_name"]
     if "tier" not in candidates.columns:
         candidates["tier"]=candidates["score"].apply(lambda x:"A+" if x>=85 else "A" if x>=70 else "B" if x>=55 else "C")
     candidates=candidates.sort_values(["score","volume_ratio"],ascending=False).reset_index(drop=True)

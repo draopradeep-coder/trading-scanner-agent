@@ -12,7 +12,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="TraderPrp", page_icon="📈", layout="centered", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="TraderPrp | Trading Intelligence", page_icon="📈", layout="wide", initial_sidebar_state="expanded")
 
 # ============================================================ storage
 DATA_DIR = Path(os.environ.get("TRADERPRP_DATA", Path(__file__).resolve().parent / "data"))
@@ -48,8 +48,17 @@ def _write(name, obj):
         return False
 
 
+def refresh_scanner_checkpoint():
+    """Force the next dashboard read to fetch the newest published checkpoint."""
+    try:
+        import scanner_engine
+        scanner_engine._REMOTE_PROGRESS_CACHE = {"expires": 0.0, "payload": None}
+    except Exception:
+        pass
+
+
 def load_snapshot():
-    """Prefer the durable verified scanner checkpoint; keep local JSON as fallback."""
+    """Read the newest durable NSE+BSE checkpoint; local JSON is fallback only."""
     try:
         from snapshot_adapter import load_official_snapshot
         snap = load_official_snapshot()
@@ -247,6 +256,265 @@ h2,h3{font-size:1.02rem!important;font-weight:700!important}
 .tp-k{color:var(--mut);font-size:.74rem}.tp-v{font-size:1.15rem;font-weight:700;color:var(--txt)}
 a[data-testid="stPageLink-NavLink"]{background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:48px;padding:.55rem .75rem}
 .stButton>button,.stFormSubmitButton>button{min-height:44px;border-radius:6px}
+
+/* TraderPrp futuristic terminal layer */
+:root{
+ --bg:#070b14;--panel:#0d1524;--panel2:#111d30;--line:#1c2d46;
+ --txt:#eaf2ff;--mut:#8ea3bd;--up:#35e0a1;--dn:#ff647c;--wait:#ffc766;--info:#58c7ff;
+ --accent:#36b8ff;--accent2:#8b7cff;--glow:rgba(54,184,255,.18)
+}
+html,body,[class*="st-"],.stApp{font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;letter-spacing:.01em}
+.stApp{
+ background:
+ radial-gradient(ellipse at 12% -10%,rgba(44,128,255,.16),transparent 36%),
+ radial-gradient(ellipse at 92% 2%,rgba(139,124,255,.11),transparent 32%),
+ linear-gradient(180deg,#070b14 0%,#09111e 55%,#070b14 100%);
+ color:var(--txt)
+}
+[data-testid="stAppViewContainer"]{background:transparent}
+[data-testid="stHeader"]{background:rgba(7,11,20,.72);backdrop-filter:blur(14px)}
+[data-testid="stSidebar"]{
+ background:linear-gradient(180deg,rgba(12,21,36,.98),rgba(8,14,25,.98));
+ border-right:1px solid rgba(83,151,218,.18)
+}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p{color:#a9bdd6}
+.block-container{max-width:1480px;padding:1.6rem clamp(1rem,3vw,2.8rem) 4rem}
+.stApp h1{font-size:clamp(1.8rem,3vw,2.65rem)!important;letter-spacing:-.045em!important;
+ background:linear-gradient(100deg,#f4f8ff 10%,#8bdcff 56%,#a99cff 100%);
+ -webkit-background-clip:text;background-clip:text;color:transparent!important;
+ font-weight:800!important;padding:.25rem 0 .45rem!important}
+.stApp h2{font-size:1.25rem!important;letter-spacing:-.025em;font-weight:750!important;margin-top:1.4rem}
+.stApp h3{font-size:1.02rem!important;font-weight:700!important}
+.stApp p,.stApp label,.stApp li{color:var(--txt)}
+[data-testid="stCaptionContainer"],.stCaption{color:var(--mut)!important}
+hr{border-color:rgba(95,145,197,.18)!important}
+div[data-testid="stMetric"]{
+ background:linear-gradient(145deg,rgba(17,31,51,.94),rgba(10,19,33,.94));
+ border:1px solid rgba(94,153,210,.2);border-radius:14px;padding:15px 17px;
+ box-shadow:0 8px 28px rgba(0,0,0,.18);transition:transform .18s ease,border-color .18s ease
+}
+div[data-testid="stMetric"]:hover{transform:translateY(-2px);border-color:rgba(54,184,255,.48)}
+div[data-testid="stMetricLabel"]{color:#91a8c4!important;font-size:.78rem!important}
+div[data-testid="stMetricValue"]{color:#f2f7ff!important;font-weight:800;letter-spacing:-.035em}
+div[data-testid="stMetricDelta"]{font-size:.78rem}
+div[data-testid="stDataFrame"],div[data-testid="stTable"]{
+ border:1px solid rgba(94,153,210,.2);border-radius:12px;overflow:hidden;
+ box-shadow:0 10px 30px rgba(0,0,0,.16)
+}
+[data-testid="stDataFrame"] [role="grid"]{background:#0b1422}
+.stButton>button,.stFormSubmitButton>button,.stDownloadButton>button{
+ min-height:44px;border-radius:10px;border:1px solid rgba(83,183,255,.35);
+ background:linear-gradient(110deg,rgba(22,94,151,.92),rgba(67,72,151,.92));
+ color:#f5fbff;font-weight:700;box-shadow:0 5px 18px rgba(25,113,190,.15);
+ transition:transform .16s ease,box-shadow .16s ease,border-color .16s ease
+}
+.stButton>button:hover,.stFormSubmitButton>button:hover,.stDownloadButton>button:hover{
+ border-color:#76d5ff;box-shadow:0 7px 24px rgba(39,164,255,.24);transform:translateY(-1px);color:white
+}
+.stButton>button:focus,.stFormSubmitButton>button:focus{box-shadow:0 0 0 2px #07101d,0 0 0 4px #42bfff}
+input,textarea,[data-baseweb="select"]>div,[data-testid="stNumberInput"] input{
+ background:#0c1727!important;color:var(--txt)!important;border-color:#29415f!important;border-radius:9px!important
+}
+[data-baseweb="select"]>div:focus-within,input:focus,textarea:focus{
+ border-color:#49bfff!important;box-shadow:0 0 0 1px rgba(73,191,255,.3)!important
+}
+[data-testid="stExpander"]{
+ background:linear-gradient(145deg,rgba(14,25,42,.92),rgba(10,18,31,.92));
+ border:1px solid rgba(94,153,210,.2);border-radius:12px;overflow:hidden
+}
+[data-testid="stAlert"]{border-radius:11px;border:1px solid rgba(94,153,210,.18)}
+[data-testid="stProgressBar"]>div>div{background:linear-gradient(90deg,#2ab8ff,#8b7cff)}
+a[data-testid="stPageLink-NavLink"]{
+ display:flex;align-items:center;min-height:50px;padding:.7rem .9rem;
+ background:linear-gradient(120deg,rgba(16,31,51,.95),rgba(11,20,35,.95));
+ border:1px solid rgba(94,153,210,.2);border-radius:11px;
+ transition:all .18s ease
+}
+a[data-testid="stPageLink-NavLink"]:hover{border-color:#45bfff;background:#10243b;transform:translateY(-1px)}
+.tp-bar{background:linear-gradient(100deg,rgba(17,31,51,.96),rgba(11,21,36,.96));
+ border:1px solid rgba(94,153,210,.2);border-left:3px solid var(--wait);
+ border-radius:11px;padding:.75rem .95rem;box-shadow:0 6px 22px rgba(0,0,0,.12)}
+.tp-bar.up{border-left-color:var(--up)}.tp-bar.info{border-left-color:var(--info)}
+.tp-chip{padding:.2rem .62rem;border-radius:999px;letter-spacing:.045em;text-transform:uppercase;font-size:.66rem}
+.tp-up{color:#57efb6;border-color:rgba(53,224,161,.35);background:rgba(14,75,56,.35)}
+.tp-dn{color:#ff8295;border-color:rgba(255,100,124,.35);background:rgba(92,25,43,.3)}
+.tp-wait{color:#ffd17c;border-color:rgba(255,199,102,.35);background:rgba(95,66,20,.3)}
+.tp-info{color:#80d9ff;border-color:rgba(88,199,255,.35);background:rgba(16,65,100,.35)}
+.tp-grid{gap:8px;background:transparent;border:0;overflow:visible}
+.tp-cell{background:linear-gradient(145deg,rgba(17,31,51,.96),rgba(10,19,33,.96));
+ border:1px solid rgba(94,153,210,.2);border-radius:12px;padding:.85rem 1rem;
+ box-shadow:0 6px 20px rgba(0,0,0,.14)}
+.tp-k{font-size:.7rem;text-transform:uppercase;letter-spacing:.075em;color:#8ea8c6}
+.tp-v{font-size:1.28rem;letter-spacing:-.025em;font-weight:800}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]{margin:.18rem 0}
+@media(max-width:700px){
+ .block-container{padding:.9rem .8rem 3rem}
+ .stApp h1{font-size:1.7rem!important}
+ .tp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ div[data-testid="stMetric"]{padding:11px 12px}
+ div[data-testid="stMetricValue"]{font-size:1.35rem}
+}
+
+
+/* Radar-inspired light dashboard skin */
+:root{--bg:#faf9f6;--panel:#ffffff;--line:#e7e6e2;--txt:#1c2030;--mut:#74798a;--up:#16805a;--dn:#c94d58;--wait:#a97818;--info:#7651db}
+.stApp{background:var(--bg)!important;color:var(--txt)!important}
+[data-testid="stAppViewContainer"],[data-testid="stHeader"]{background:var(--bg)!important}
+[data-testid="stSidebar"]{background:#fff!important;border-right:1px solid var(--line)!important}
+[data-testid="stSidebar"] *{color:#34394a!important}
+.stApp h1,.stApp h2,.stApp h3,.stApp p,.stApp label,.stApp li{color:var(--txt)!important}
+.stApp h1{-webkit-text-fill-color:var(--txt)!important;background:none!important;font-size:clamp(1.8rem,3vw,2.5rem)!important;letter-spacing:-.045em!important}
+.stApp h2{font-size:1.08rem!important}
+[data-testid="stCaptionContainer"],.stCaption{color:var(--mut)!important}
+div[data-testid="stMetric"]{background:#fff!important;border:1px solid var(--line)!important;border-radius:13px!important;box-shadow:none!important;padding:15px 17px!important}
+div[data-testid="stMetric"]:nth-child(1){background:#fff5cc!important}
+div[data-testid="stMetricLabel"]{color:#686d7b!important}
+div[data-testid="stMetricValue"]{color:var(--txt)!important}
+[data-testid="stDataFrame"],[data-testid="stTable"],[data-testid="stExpander"]{background:#fff!important;border:1px solid var(--line)!important;border-radius:13px!important;box-shadow:none!important}
+[data-testid="stDataFrame"] [role="grid"]{background:#fff!important}
+.stButton>button,.stFormSubmitButton>button,.stDownloadButton>button{background:#f0ebff!important;color:#5636b8!important;border:1px solid #e1d8ff!important;box-shadow:none!important}
+input,textarea,[data-baseweb="select"]>div,[data-testid="stNumberInput"] input{background:#fff!important;color:var(--txt)!important;border-color:var(--line)!important}
+.tp-bar,.tp-cell{background:#fff!important;border-color:var(--line)!important;box-shadow:none!important}
+.tp-up{color:#16805a!important;background:#e6f5ed!important;border-color:#c6e8d5!important}
+.tp-dn{color:#c94d58!important;background:#fff0f1!important;border-color:#f2d2d5!important}
+.tp-wait{color:#8b6518!important;background:#fff7e5!important;border-color:#f0dfb7!important}
+.tp-info{color:#6545c2!important;background:#f0ebff!important;border-color:#ded4ff!important}
+.radar-marketline{display:flex;gap:10px 22px;flex-wrap:wrap;margin:.6rem 0 1.1rem;padding:13px 15px;background:#fff;border:1px solid var(--line);border-radius:12px;color:var(--mut);font-size:.82rem}
+.radar-marketline b{color:var(--txt);margin-left:5px}.radar-muted{color:var(--mut)}
+[data-baseweb="tab-list"]{gap:8px;border-bottom:1px solid var(--line)}
+[data-baseweb="tab"]{color:#666b7a!important;font-weight:650!important}
+[data-baseweb="tab"][aria-selected="true"]{color:#7651db!important;border-bottom-color:#7651db!important}
+@media(max-width:700px){.block-container{padding:1rem .8rem 3rem!important}div[data-testid="stMetric"]{padding:11px 12px!important}}
+
+
+/* =========================================================
+   TraderPrp unified exchange dashboard theme
+   Applied globally to Home and every multipage view.
+   ========================================================= */
+:root{
+ --bg:#f8f8fa;--panel:#fff;--line:#e8e8ee;--txt:#20243a;--mut:#777d8d;
+ --accent:#7652df;--accent-soft:#f0ecff;--up:#219879;--dn:#c84e62;
+ --wait:#9b751d;--info:#5276b9;
+}
+html,body,.stApp,[data-testid="stAppViewContainer"]{
+ background:#f8f8fa!important;color:var(--txt)!important;
+ font-family:Manrope,Inter,system-ui,-apple-system,"Segoe UI",sans-serif!important;
+}
+[data-testid="stHeader"]{background:rgba(248,248,250,.94)!important;border-bottom:1px solid #eeeeF2}
+[data-testid="stSidebar"]{
+ background:#fff!important;border-right:1px solid #e9e9ef!important;
+ box-shadow:2px 0 14px rgba(31,35,60,.025)
+}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p{
+ color:#777d8d!important;font-weight:600
+}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]{
+ background:transparent!important;border:0!important;border-radius:12px!important;
+ min-height:43px!important;margin:3px 7px!important;padding:8px 12px!important;
+ color:#555b6d!important;box-shadow:none!important;transform:none!important;
+}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover{
+ background:#f5f2ff!important;color:#5d3bc7!important
+}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-current="page"],
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-current="true"]{
+ background:#eee9ff!important;color:#5b3bc2!important;font-weight:750!important
+}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] p{color:inherit!important}
+.block-container{max-width:1540px!important;padding:1.25rem clamp(1rem,2.6vw,2.6rem) 3.5rem!important}
+.stApp h1{
+ color:#20243a!important;-webkit-text-fill-color:#20243a!important;
+ background:none!important;font-size:clamp(1.75rem,2.6vw,2.55rem)!important;
+ letter-spacing:-.045em!important;font-weight:800!important;line-height:1.14!important;
+ padding:.15rem 0 .3rem!important
+}
+.stApp h2{color:#252a40!important;font-size:1.15rem!important;font-weight:750!important;letter-spacing:-.025em}
+.stApp h3{color:#30354a!important;font-size:1rem!important;font-weight:700!important}
+.stApp p,.stApp label,.stApp li{color:#30354a}
+[data-testid="stCaptionContainer"],.stCaption{color:#858a99!important;font-size:.82rem!important}
+hr{border-color:#e9e9ef!important}
+div[data-testid="stMetric"]{
+ min-height:104px;background:#f1edff!important;border:1px solid #e6e0ff!important;
+ border-radius:14px!important;padding:15px 17px!important;box-shadow:none!important;
+ transition:transform .15s ease,border-color .15s ease
+}
+div[data-testid="stMetric"]:hover{transform:translateY(-1px);border-color:#d3c7ff!important}
+div[data-testid="stMetric"]:nth-of-type(2){background:#e9f7f2!important;border-color:#d8eee6!important}
+div[data-testid="stMetric"]:nth-of-type(3){background:#eaf3ff!important;border-color:#dce9fa!important}
+div[data-testid="stMetric"]:nth-of-type(4){background:#fff5e8!important;border-color:#f5e8d5!important}
+div[data-testid="stMetricLabel"]{color:#555b6d!important;font-size:.78rem!important;font-weight:650!important}
+div[data-testid="stMetricValue"]{color:#20243a!important;font-weight:800!important;letter-spacing:-.035em}
+div[data-testid="stMetricDelta"]{font-size:.76rem!important}
+[data-testid="stDataFrame"],[data-testid="stTable"]{
+ background:#fff!important;border:1px solid #e9e9ef!important;border-radius:13px!important;
+ overflow:hidden!important;box-shadow:0 2px 10px rgba(31,35,60,.025)!important
+}
+[data-testid="stDataFrame"] [role="grid"]{background:#fff!important}
+[data-testid="stDataFrame"] [role="columnheader"]{background:#fafafd!important;color:#73798a!important}
+[data-testid="stExpander"]{background:#fff!important;border:1px solid #e9e9ef!important;border-radius:12px!important}
+[data-testid="stAlert"]{border-radius:12px!important;border:1px solid #e8e8ee!important}
+.stButton>button,.stFormSubmitButton>button,.stDownloadButton>button{
+ min-height:42px!important;border-radius:999px!important;background:#f0ecff!important;
+ color:#5e40c2!important;border:1px solid #e2d9ff!important;box-shadow:none!important;
+ font-weight:700!important;padding:0 1.1rem!important
+}
+.stButton>button:hover,.stFormSubmitButton>button:hover,.stDownloadButton>button:hover{
+ background:#e6deff!important;border-color:#cfc0ff!important;color:#4f31b3!important
+}
+.stButton>button[kind="primary"],.stFormSubmitButton>button[kind="primary"]{
+ background:#7652df!important;color:#fff!important;border-color:#7652df!important
+}
+input,textarea,[data-baseweb="select"]>div,[data-testid="stNumberInput"] input{
+ background:#fff!important;color:#252a40!important;border:1px solid #e2e3ea!important;border-radius:9px!important
+}
+input:focus,textarea:focus,[data-baseweb="select"]>div:focus-within{
+ border-color:#9c85ec!important;box-shadow:0 0 0 1px rgba(118,82,223,.12)!important
+}
+[data-baseweb="tab-list"]{
+ gap:9px!important;border-bottom:0!important;padding:3px 0 10px!important;
+}
+[data-baseweb="tab"]{
+ background:#fff!important;border:1px solid #ededf1!important;border-radius:999px!important;
+ padding:7px 20px!important;color:#42485a!important;font-weight:700!important;
+}
+[data-baseweb="tab"][aria-selected="true"]{
+ background:#7652df!important;color:#fff!important;border-color:#7652df!important
+}
+[data-baseweb="tab-highlight"]{display:none!important}
+[data-testid="stRadio"] [role="radiogroup"]{gap:8px}
+[data-testid="stRadio"] label{
+ background:#fff;border:1px solid #e9e9ef;border-radius:999px;padding:5px 13px
+}
+[data-testid="stRadio"] label:has(input:checked){
+ background:#7652df;border-color:#7652df;color:#fff
+}
+.tp-bar,.tp-cell{
+ background:#fff!important;border-color:#e9e9ef!important;box-shadow:none!important;
+ border-radius:12px!important;color:#777d8d!important
+}
+.tp-bar b,.tp-v{color:#20243a!important}
+.tp-up{color:#16805a!important;background:#e7f6ef!important;border-color:#cdebdc!important}
+.tp-dn{color:#b83f55!important;background:#fff0f2!important;border-color:#f3d6dc!important}
+.tp-wait{color:#8b6518!important;background:#fff7e7!important;border-color:#f0e2c3!important}
+.tp-info{color:#6245c1!important;background:#f1edff!important;border-color:#e1d9ff!important}
+.tp-chip{font-size:.68rem!important;font-weight:700!important;letter-spacing:.015em!important}
+.tp-grid{gap:9px!important;background:transparent!important;border:0!important}
+.tp-cell{border:1px solid #e9e9ef!important;padding:.8rem .95rem!important}
+.tp-k{color:#818697!important;font-size:.69rem!important;letter-spacing:.04em!important}
+.tp-v{font-size:1.2rem!important}
+.radar-marketline{background:#fff!important;border:1px solid #e9e9ef!important;border-radius:12px!important}
+.radar-marketline b{color:#252a40!important}
+[data-testid="stProgressBar"]>div>div{background:#7652df!important}
+a{color:#6546c5}
+@media(max-width:700px){
+ .block-container{padding:.85rem .75rem 2.5rem!important}
+ .stApp h1{font-size:1.65rem!important}
+ div[data-testid="stMetric"]{min-height:88px;padding:10px 11px!important}
+ div[data-testid="stMetricValue"]{font-size:1.25rem!important}
+ [data-baseweb="tab"]{padding:7px 12px!important;font-size:.8rem!important}
+ [data-testid="stDataFrame"]{font-size:.78rem!important}
+}
+
 </style>
 """
 DATA_TYPES = {"official_eod": ("Official end-of-day", "info"), "delayed": ("Delayed", "wait"),
@@ -275,22 +543,79 @@ def nav_link(key):
         st.page_link(page, label=NAV_TITLES[key][0], icon=NAV_TITLES[key][1])
 
 
+def _scanner_status_details(snap):
+    """Return truthful session freshness and coverage from the verified checkpoint."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    coverage = snap.get("coverage", {}) or {}
+    total = _int(coverage.get("Universe"))
+    analysed = _int(coverage.get("Analysed"))
+    failed = _int(coverage.get("Failed"))
+    pending = _int(coverage.get("Pending"))
+    accounted = analysed + failed
+    percent = (accounted / total * 100) if total else 0.0
+    try:
+        from trade_plan_helpers import _is_latest_completed_session
+        today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+        latest = _is_latest_completed_session(snap.get("scan_date"), today)
+        freshness = "LATEST COMPLETED SESSION" if latest else "PREVIOUS SESSION"
+        freshness_kind = "up" if latest else "wait"
+    except Exception:
+        freshness, freshness_kind = "FRESHNESS UNVERIFIED", "wait"
+    try:
+        updated = datetime.fromisoformat(str(snap.get("last_updated", "")).replace("Z", "+00:00"))
+        updated_text = updated.astimezone(ZoneInfo("Asia/Kolkata")).strftime("%d %b %Y, %I:%M %p IST")
+    except (TypeError, ValueError):
+        updated_text = "Timestamp unavailable"
+    return {
+        "freshness": freshness, "freshness_kind": freshness_kind,
+        "updated_text": updated_text, "total": total, "analysed": analysed,
+        "failed": failed, "pending": pending, "accounted": accounted,
+        "percent": percent,
+    }
+
+
 def begin(title, sub=""):
-    """Header + data-freshness bar. Returns the validated snapshot, or None."""
+    """Header + verified source, session freshness and scan coverage on every page."""
     st.title(title)
     if sub:
         st.caption(sub)
+    if st.button("↻ Refresh scanner data", key="refresh_scanner_" + re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")):
+        refresh_scanner_checkpoint()
+        st.rerun()
+    st.caption("Checks the latest published official NSE+BSE scan. This does not start a new scan.")
     snap = load_snapshot()
-    if snap is None:
-        st.markdown(f'<div class="tp-bar">{chip("NO DATA")}<span>No validated scan yet. '
-                    f'Nothing on this page is a recommendation.</span></div>', unsafe_allow_html=True)
-    else:
-        label, kind = DATA_TYPES.get(snap["data_type"], ("Unclassified", "wait"))
-        st.markdown(f'<div class="tp-bar {"up" if kind == "up" else "info"}">{chip(label.upper(), kind)}'
-                    f'<span>Scan date <b>{html.escape(str(snap["scan_date"]))}</b></span>'
-                    f'<span>Source <b>{html.escape(str(snap["source"]))}</b></span>'
-                    f'<span>Updated <b>{html.escape(str(snap["last_updated"]))}</b></span></div>',
-                    unsafe_allow_html=True)
+    if not isinstance(snap, dict) or snap.get("source") != "NSE+BSE official UDiFF bhavcopy" or snap.get("data_type") != "official_eod":
+        st.markdown(f'<div class="tp-bar">{chip("UNVERIFIED / NO DATA")}<span>No verified official NSE+BSE checkpoint is available. '
+                    f'Any saved local snapshot is not presented as current market data.</span></div>', unsafe_allow_html=True)
+        return None
+
+    details = _scanner_status_details(snap)
+    st.markdown(
+        f'<div class="tp-bar {details["freshness_kind"]}">{chip(details["freshness"], details["freshness_kind"])}'
+        f'<span>Market session <b>{html.escape(str(snap.get("scan_date") or "Unavailable"))}</b></span>'
+        f'<span>Source <b>NSE+BSE official UDiFF bhavcopy</b></span>'
+        f'<span>Checkpoint updated <b>{html.escape(details["updated_text"])}</b></span></div>',
+        unsafe_allow_html=True,
+    )
+    st.subheader("Scanner coverage")
+    cols = st.columns(4)
+    cols[0].metric("Analysed", f'{details["analysed"]:,}')
+    cols[1].metric("Failed", f'{details["failed"]:,}')
+    cols[2].metric("Pending", f'{details["pending"]:,}')
+    cols[3].metric("Universe", f'{details["total"]:,}')
+    st.progress(min(details["percent"] / 100, 1.0), text=f'{details["percent"]:.1f}% accounted for')
+    if details["freshness"] == "PREVIOUS SESSION":
+        st.warning("These are previous-session results. Wait for the next official NSE and BSE bhavcopy and completed scan before treating them as current.")
+    elif details["freshness"] == "FRESHNESS UNVERIFIED":
+        st.warning("The market session date could not be verified. Treat these results as stale until freshness can be confirmed.")
+    if details["pending"] or details["failed"]:
+        st.caption(f'{details["accounted"]:,} of {details["total"]:,} stocks accounted for; '
+                   f'{details["failed"]:,} failed and {details["pending"]:,} remain pending. '
+                   'Coverage is not complete.')
+    elif details["total"] and details["accounted"] >= details["total"]:
+        st.success("Full universe accounted for. Failed symbols remain excluded from recommendations.")
     return snap
 
 
@@ -301,10 +626,63 @@ def awaiting(what, columns=None):
             st.caption(", ".join(columns))
 
 
+def _company_first_frame(rows, snap=None):
+    """Resolve legacy numeric BSE codes from the snapshot and show names first."""
+    frame = pd.DataFrame(rows).copy()
+    if frame.empty:
+        return frame
+
+    def key(exchange, symbol):
+        code = str(symbol or "").strip().upper().replace(",", "")
+        if code.endswith(".0") and code[:-2].isdigit():
+            code = code[:-2]
+        return str(exchange or "").strip().upper(), code.removesuffix(".BO").removesuffix(".NS")
+
+    universe_names = {}
+    for item in (snap or {}).get("universe", []) or []:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("Company") or item.get("company_name") or item.get("Name") or "").strip()
+        symbol = item.get("Symbol") or item.get("symbol")
+        exchange = item.get("Exchange") or item.get("exchange")
+        if name and name.lower() not in ("nan", "none", "null") and not name.isdigit():
+            universe_names[key(exchange, symbol)] = name
+
+    name_col = "Company" if "Company" in frame.columns else (
+        "company_name" if "company_name" in frame.columns else "Company"
+    )
+    names = []
+    for _, row in frame.iterrows():
+        symbol = row.get("Symbol", row.get("symbol", ""))
+        exchange = row.get("Exchange", row.get("exchange", ""))
+        current = str(row.get(name_col, "") or "").strip()
+        if (not current or current.isdigit() or current.lower() in ("nan", "none", "null")
+                or current == str(symbol).strip()):
+            current = universe_names.get(key(exchange, symbol), current)
+        names.append(current or f"Name unavailable ({symbol})")
+    frame[name_col] = names
+    ordered = [name_col] + [column for column in frame.columns if column != name_col]
+    return frame[ordered]
+
+
+def _stock_option_label(row, snap=None):
+    company = str(row.get("Company") or row.get("company_name") or "").strip()
+    symbol = str(row.get("Symbol") or row.get("symbol") or "").strip()
+    exchange = str(row.get("Exchange") or row.get("exchange") or "").strip()
+    if (not company or company.isdigit() or company.lower() in ("nan", "none", "null")
+            or company == symbol):
+        match = _company_first_frame([row], snap)
+        if not match.empty:
+            company = str(match.iloc[0].get("Company") or match.iloc[0].get("company_name") or "").strip()
+    if company and company.lower() not in ("nan", "none", "null") and not company.isdigit() and company != symbol:
+        return f"{company} ({symbol}) · {exchange}" if exchange else f"{company} ({symbol})"
+    return f"{symbol} · {exchange}" if exchange else symbol
+
+
 def show_table(snap, key, what, columns):
     rows = snap.get(key) if snap else None
     if isinstance(rows, list) and rows:
-        st.dataframe(pd.DataFrame(rows), hide_index=True)
+        st.dataframe(_company_first_frame(rows, snap), hide_index=True, use_container_width=True)
     else:
         awaiting(what, columns)
 
@@ -354,50 +732,109 @@ def footer():
 
 # ============================================================ pages
 def home():
-    snap = begin("TraderPrp", "Scan the whole market first, then pick your trades")
-    ready = gate(snap, "Intraday and swing picks", compact=True)
-    st.subheader("Go to")
-    for k in ("intraday", "swing", "recs", "monitor"):
-        nav_link(k)
-    st.subheader("Market")
-    market = (snap or {}).get("market", {}) or {}
-    regime = market.get("regime")
-    if regime:
-        st.markdown(chip(regime, REGIME_KIND.get(regime, "wait")) + f"  {html.escape(str(market.get('why', '')))}",
-                    unsafe_allow_html=True)
-        stat_grid([("NIFTY 50", market.get("nifty", "—")), ("BANK NIFTY", market.get("banknifty", "—")),
-                   ("Breadth", market.get("breadth", "—"))])
-    else:
-        st.caption("Index regime and index quotes are not populated by the current verified checkpoint.")
-    breadth = (snap or {}).get("breadth") or {}
-    if breadth:
-        st.subheader("Official EOD market breadth")
-        stat_grid([
-            ("Advancing", breadth.get("Advancing", "—")),
-            ("Declining", breadth.get("Declining", "—")),
-            ("Unchanged", breadth.get("Unchanged", "—")),
-            ("Advance / decline", breadth.get("A/D ratio", "—")),
-            ("Above EMA 20", breadth.get("Above EMA 20", "—")),
-            ("Above EMA 50", breadth.get("Above EMA 50", "—")),
-        ])
-        st.caption(
-            f"Calculated from {breadth.get('Stocks with change data', 0):,} stocks with verified previous-close data. "
-            "Failed and pending symbols are excluded; figures are end-of-day, not live."
-        )
-    if ready:
-        for key, label in (("intraday", "Top intraday candidates"), ("swing", "Top swing candidates"),
-                           ("recommendations", "Best-rated stocks")):
-            st.subheader(label)
-            show_table(snap, key, label, [])
-    st.subheader("Sector leaders")
-    show_table(snap, "sectors", "Sector leaders", [])
-    st.subheader("Priority watchlist")
-    st.markdown(" ".join(chip(s, "info") for s in get_watchlist()), unsafe_allow_html=True)
-    st.caption("Your focus stocks. They never change scanner ratings.")
-    st.subheader("Scanner coverage")
-    coverage(snap)
-    footer()
+    """Radar-inspired dashboard, powered only by the verified TraderPrp snapshot."""
+    snap = begin("Trade smarter, at a glance.", "NSE + BSE cash equities · Your watchlist, market ideas and market context.")
+    if snap is None:
+        st.info("The dashboard is waiting for a verified official NSE+BSE checkpoint. No sample prices or invented recommendations are displayed.")
+        nav_link("scanner")
+        footer()
+        return
 
+    g = gate_check(snap)
+    coverage_data = snap.get("coverage", {}) or {}
+    market = snap.get("market", {}) or {}
+    breadth_data = snap.get("breadth", {}) or {}
+    watchlist = get_watchlist()
+
+    st.markdown(
+        f'<div class="tp-bar {"up" if g["ready"] else "wait"}">'
+        f'{chip("SCAN READY" if g["ready"] else "SCAN INCOMPLETE", "up" if g["ready"] else "wait")}'
+        f'<span>Official EOD session <b>{html.escape(str(snap.get("scan_date", "Unavailable")))}</b></span>'
+        f'<span>Data type <b>End-of-day · not live quotes</b></span></div>',
+        unsafe_allow_html=True,
+    )
+
+    metrics = st.columns(4)
+    metrics[0].metric("NSE + BSE universe", f'{_int(coverage_data.get("Universe")):,}')
+    metrics[1].metric("Stocks analysed", f'{_int(coverage_data.get("Analysed")):,}')
+    metrics[2].metric("Failed / excluded", f'{_int(coverage_data.get("Failed")):,}')
+    metrics[3].metric("Pending", f'{_int(coverage_data.get("Pending")):,}')
+
+    if market.get("regime"):
+        st.markdown(
+            chip(market["regime"], REGIME_KIND.get(market["regime"], "wait"))
+            + f' <span class="radar-muted">{html.escape(str(market.get("why", "")))}</span>',
+            unsafe_allow_html=True,
+        )
+    st.markdown(
+        f'<div class="radar-marketline"><span>NIFTY 50 <b>{html.escape(str(market.get("nifty", "—")))}</b></span>'
+        f'<span>BANK NIFTY <b>{html.escape(str(market.get("banknifty", "—")))}</b></span>'
+        f'<span>Advance / decline <b>{html.escape(str(breadth_data.get("A/D ratio", "—")))}</b></span>'
+        f'<span>Watchlist <b>{len(watchlist)} stocks</b></span></div>',
+        unsafe_allow_html=True,
+    )
+
+    intraday_rows = snap.get("intraday", []) or []
+    swing_rows = snap.get("swing", []) or []
+    news_rows = snap.get("news", []) or []
+
+    tab_intraday, tab_swing, tab_news = st.tabs(["Intraday", "Swing Trading", "Latest News"])
+    with tab_intraday:
+        st.subheader("Intraday watchlist")
+        st.caption("Strongest candidates from the latest official daily scan. These are reference levels, not live intraday signals.")
+        if not g["ready"]:
+            st.warning("Intraday candidates remain locked until the full NSE+BSE scan is complete and current.")
+        elif intraday_rows:
+            st.dataframe(_company_first_frame(intraday_rows, snap), hide_index=True, use_container_width=True)
+            st.page_link(PAGES["intraday"], label="Open full Intraday Trade Plan", icon="⚡")
+        else:
+            awaiting("Intraday candidates", ["Company", "Symbol", "Rating", "Entry reference", "Stop-loss", "Targets"])
+
+    with tab_swing:
+        st.subheader("Swing watchlist")
+        st.caption("Multi-day candidates ranked from official end-of-day data.")
+        if not g["ready"]:
+            st.warning("Swing candidates remain locked until the full NSE+BSE scan is complete and current.")
+        elif swing_rows:
+            st.dataframe(_company_first_frame(swing_rows, snap), hide_index=True, use_container_width=True)
+            st.page_link(PAGES["swing"], label="Open full Swing Trade Plan", icon="📈")
+        else:
+            awaiting("Swing candidates", ["Company", "Symbol", "Rating", "Entry reference", "Stop-loss", "Targets"])
+
+    with tab_news:
+        st.subheader("Latest News")
+        if news_rows:
+            for item in news_rows[:10]:
+                if not isinstance(item, dict):
+                    continue
+                title = str(item.get("title") or item.get("headline") or "").strip()
+                if title:
+                    st.markdown(f"**{html.escape(title)}**")
+                    st.caption(html.escape(str(item.get("source") or item.get("published_at") or "Source metadata unavailable")))
+        else:
+            st.info("A verified news provider is not connected yet. Current headlines are not fabricated or replaced with sample stories.")
+
+    st.subheader("Priority watchlist")
+    if watchlist:
+        st.markdown(" ".join(chip(symbol, "info") for symbol in watchlist), unsafe_allow_html=True)
+    else:
+        st.caption("Your priority watchlist is empty.")
+    st.page_link(PAGES["watch"], label="Manage priority watchlist", icon="📌")
+
+    st.subheader("Market snapshot")
+    if breadth_data:
+        stat_grid([
+            ("Advancing", breadth_data.get("Advancing", "—")),
+            ("Declining", breadth_data.get("Declining", "—")),
+            ("Unchanged", breadth_data.get("Unchanged", "—")),
+            ("Above EMA 20", breadth_data.get("Above EMA 20", "—")),
+            ("Above EMA 50", breadth_data.get("Above EMA 50", "—")),
+            ("Classification", breadth_data.get("Classification", "—")),
+        ])
+    else:
+        st.caption("Market breadth is not present in this verified snapshot.")
+    st.caption("Dashboard data is sourced from the saved official NSE+BSE end-of-day checkpoint. No broker connection or order execution.")
+    footer()
 
 def intraday():
     snap = begin("Intraday plan", "Candidates for the next session")
@@ -410,13 +847,18 @@ def intraday():
                           chip("AVOID", "dn")]), unsafe_allow_html=True)
     st.caption("Confirmation needs live price, VWAP, opening range, volume and market direction.")
     rows = (snap or {}).get("intraday", [])
+    prior = (snap or {}).get("previous_session", {}) or {}
+    if prior.get("scan_date"):
+        st.caption(f"Compared with {prior['scan_date']}: Selection is NEW if the stock was not among the previous session's qualifying candidates, or RETAINED if it still qualifies. These labels do not force stock rotation.")
     if not rows:
         awaiting("Intraday reference candidates", ["Symbol", "Exchange", "Stars", "Score", "Entry ref", "Stop-loss", "Targets"])
         footer()
         return
-    st.dataframe(pd.DataFrame(rows), hide_index=True)
-    pick = st.selectbox("Inspect intraday candidate", [r["Symbol"] for r in rows], key="intraday_pick")
-    row = next(r for r in rows if r["Symbol"] == pick)
+    st.dataframe(_company_first_frame(rows), hide_index=True, use_container_width=True)
+    symbols = [str(r["Symbol"]) for r in rows]
+    labels = {str(r["Symbol"]): _stock_option_label(r, snap) for r in rows}
+    pick = st.selectbox("Inspect intraday candidate", symbols, format_func=lambda code: labels.get(str(code), str(code)), key="intraday_pick")
+    row = next(r for r in rows if str(r["Symbol"]) == str(pick))
     stat_grid([("Rating", stars(row.get("Stars"))), ("Score", row.get("Score")),
                ("Last daily close", row.get("Price")), ("Entry reference", row.get("Entry ref")),
                ("Stop-loss", row.get("Stop-loss")), ("T1", row.get("T1")),
@@ -436,13 +878,17 @@ def swing():
     if not gate(snap, "Swing picks"):
         return
     rows = (snap or {}).get("swing", [])
+    prior = (snap or {}).get("previous_session", {}) or {}
+    if prior.get("scan_date"):
+        st.caption(f"Compared with {prior['scan_date']}: Selection is NEW or RETAINED based on the previous session's qualifying candidates. Scores are recalculated from the latest official daily data.")
     if not rows:
         awaiting("Swing candidates", ["Symbol", "Stars", "Entry ref", "Stop-loss", "T1", "T2", "T3"])
         return
     df = pd.DataFrame(rows)
-    st.dataframe(df, hide_index=True)
+    st.dataframe(_company_first_frame(rows), hide_index=True, use_container_width=True)
     symbols = df["Symbol"].astype(str).tolist()
-    pick = st.selectbox("Inspect swing candidate", symbols, key="swing_pick")
+    labels = {str(r["Symbol"]): _stock_option_label(r) for r in rows}
+    pick = st.selectbox("Inspect swing candidate", symbols, format_func=lambda code: labels.get(str(code), str(code)), key="swing_pick")
     row = next(r for r in rows if str(r.get("Symbol")) == pick)
     stat_grid([("Rating", stars(row.get("Stars"))), ("Score", row.get("Score")),
                ("Reference close", row.get("Price")), ("Entry reference", row.get("Entry ref")),
@@ -467,14 +913,18 @@ def recs():
         selected_exchanges = b.multiselect("Exchange", ["NSE", "BSE"], default=["NSE", "BSE"])
         min_score = d.slider("Minimum score", 0, 100, 40, 5)
     rows = (snap or {}).get("recommendations", [])
+    prior = (snap or {}).get("previous_session", {}) or {}
+    if prior.get("scan_date"):
+        st.caption(f"Daily selection comparison: {prior.get('scan_date')} → {snap.get('scan_date')}. NEW = not on the previous qualifying list; RETAINED = still qualifies. Score change is shown in the table.")
     filtered = [r for r in rows if r.get("Stars") in selected_stars
                 and r.get("Exchange") in selected_exchanges and _int(r.get("Score")) >= min_score]
     if not filtered:
         st.info("No recommendations match the selected filters.")
         return
-    st.dataframe(pd.DataFrame(filtered), hide_index=True)
-    pick = st.selectbox("Inspect a stock", [r["Symbol"] for r in filtered], key="recommendation_pick")
-    row = next(r for r in filtered if r["Symbol"] == pick)
+    st.dataframe(_company_first_frame(filtered, snap), hide_index=True, use_container_width=True)
+    labels = {str(r["Symbol"]): _stock_option_label(r, snap) for r in filtered}
+    pick = st.selectbox("Inspect a stock", [str(r["Symbol"]) for r in filtered], format_func=lambda code: labels.get(str(code), str(code)), key="recommendation_pick")
+    row = next(r for r in filtered if str(r["Symbol"]) == str(pick))
     stat_grid([("Rating", stars(row.get("Stars"))), ("Score", row.get("Score")),
                ("Reference close", row.get("Price")), ("Entry", row.get("Entry ref")),
                ("Stop-loss", row.get("Stop-loss")), ("T1", row.get("T1")),

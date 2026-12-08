@@ -1,10 +1,13 @@
 import streamlit as st
+from ui_theme import apply_theme
 import pandas as pd
 
 from universe import load_full_universe
 from universe_validation import validate_universe
 
 st.set_page_config(page_title="TraderPrp | Stock Universe", page_icon="📚", layout="wide")
+
+apply_theme()
 st.title("📚 NSE + BSE Stock Universe")
 st.caption("Exchange listings and validation — universe foundation, not live trading signals.")
 
@@ -66,6 +69,20 @@ exchange_choice = st.selectbox("Exchange", ["All", "NSE", "BSE"])
 if exchange_choice != "All" and "exchange" in filtered:
     filtered = filtered[filtered["exchange"].astype(str).str.upper().eq(exchange_choice)]
 st.caption(f"Showing {len(filtered)} rows")
-st.dataframe(filtered, use_container_width=True, hide_index=True)
+
+# Put the issuer name first so BSE numeric scrip codes do not dominate the
+# narrow/mobile table view. Keep the actual exchange code as a separate field.
+display = filtered.copy()
+if "name" in display.columns:
+    display["name"] = display["name"].fillna("").astype(str).str.strip()
+    display.loc[display["name"].str.lower().isin(["", "nan", "none", "null"]), "name"] = "Name unavailable"
+display = display.rename(columns={
+    "name": "Company Name", "symbol": "Scrip Code / Symbol",
+    "exchange": "Exchange", "isin": "ISIN", "series": "Series",
+})
+preferred = ["Company Name", "Scrip Code / Symbol", "Exchange", "ISIN", "Series"]
+visible = [column for column in preferred if column in display.columns]
+visible += [column for column in display.columns if column not in visible]
+st.dataframe(display[visible], use_container_width=True, hide_index=True)
 st.download_button("⬇️ Download Universe CSV", data=filtered.to_csv(index=False).encode("utf-8"), file_name="TraderPrp_Stock_Universe.csv", mime="text/csv")
 st.caption("Listings are fetched from source files and cached for one hour. Confirm listing eligibility before trading.")

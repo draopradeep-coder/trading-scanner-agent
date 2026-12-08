@@ -11,6 +11,23 @@ def _num(value, default=0.0):
 def _stars(score):
     return 5 if score >= 85 else 4 if score >= 70 else 3 if score >= 55 else 2 if score >= 40 else 1
 
+def _normalise_code(value):
+    code = str(value or "").strip().upper().replace(",", "")
+    if code.endswith(".0") and code[:-2].isdigit():
+        code = code[:-2]
+    return code.removesuffix(".NS").removesuffix(".BO")
+
+
+def _load_company_name_lookup():
+    # The cached resolver enriches older checkpoints whose BSE records only
+    # contain numeric scrip codes, using current BSE/FYERS security masters.
+    try:
+        from trade_plan_helpers import _company_name_map
+        return _company_name_map()
+    except Exception:
+        return {}
+
+
 def build_app_snapshot(progress):
     if not isinstance(progress, dict) or progress.get("data_source") != SOURCE:
         return None
@@ -18,6 +35,13 @@ def build_app_snapshot(progress):
     if not isinstance(records, dict) or not records:
         return None
     analysed, failures, universe_rows = [], [], []
+    previous = progress.get("previous_session") or {}
+    previous_candidates = previous.get("candidates", []) if isinstance(previous, dict) else []
+    previous_by_key = {
+        f"{str(item.get('exchange', '')).upper()}:{str(item.get('symbol', '')).upper()}": item
+        for item in previous_candidates if isinstance(item, dict)
+    }
+    company_names = _load_company_name_lookup()
     exchange_counts = {"NSE": 0, "BSE": 0}
     for key, record in records.items():
         if not isinstance(record, dict):
@@ -27,19 +51,29 @@ def build_app_snapshot(progress):
         if exchange in exchange_counts:
             exchange_counts[exchange] += 1
         result = record.get("result") if isinstance(record.get("result"), dict) else {}
-        symbol = str(result.get("symbol") or symbol).strip().upper()
+        symbol = str(result.get("symbol") or record.get("symbol") or symbol).strip().upper()
         if not symbol:
             continue
         status = str(record.get("status", "pending")).lower()
-        universe_rows.append({"Symbol": symbol, "Exchange": exchange, "Status": status,
+        company_name = str(record.get("company_name") or result.get("company_name") or "").strip()
+        if company_name.lower() in ("nan", "none", "null") or company_name.isdigit():
+            company_name = ""
+        if not company_name:
+            company_name = company_names.get((exchange, _normalise_code(symbol)), "")
+        display_name = company_name or f"Name unavailable ({symbol})"
+        universe_rows.append({"Company": display_name, "Symbol": symbol, "Exchange": exchange,
+                              "Status": status,
                               "Last data date": result.get("data_date", progress.get("scan_date", ""))})
         if status == "failed":
-            failures.append({"Symbol": symbol, "Exchange": exchange,
+            failures.append({"Company": display_name, "Symbol": symbol, "Exchange": exchange,
                              "Reason": str(record.get("reason", "Analysis failed"))[:180],
                              "Time": progress.get("updated", "")})
         if status != "analyzed" or not result:
             continue
         score = int(_num(result.get("score")))
+        prior = previous_by_key.get(f"{exchange}:{symbol}")
+        selection_status = "RETAINED" if prior else "NEW"
+        score_change = score - int(_num(prior.get("score"))) if prior else None
         entry, stop = _num(result.get("entry")), _num(result.get("stop_loss"))
         t1, t2, t3 = (_num(result.get("target" + str(n))) for n in (1, 2, 3))
         risk = entry - stop
@@ -58,7 +92,9 @@ def build_app_snapshot(progress):
         if not reasons:
             reasons.append("Technical score from official EOD OHLCV")
         analysed.append({
-            "Symbol": symbol, "Exchange": exchange, "Stars": _stars(score), "Score": score,
+            "Company": display_name, "Symbol": symbol, "Exchange": exchange,
+            "Selection": selection_status, "Score change": score_change,
+            "Stars": _stars(score), "Score": score,
             "Price": _num(result.get("price")), "Previous close": _num(result.get("previous_close")),
             "Change %": _num(result.get("change_pct"), default=None),
             "Above EMA 20": _num(result.get("price")) > _num(result.get("sma20")),
@@ -97,6 +133,8 @@ def build_app_snapshot(progress):
                      "BSE stocks": exchange_counts["BSE"], "Analysed": analysed_count,
                      "Failed": failed_count, "Pending": pending},
         "intraday": intraday, "swing": swing, "recommendations": analysed[:500],
+        "previous_session": {"scan_date": previous.get("scan_date") if isinstance(previous, dict) else None,
+                             "candidate_count": len(previous_candidates)},
         "universe": universe_rows, "failures": failures,
         "history": [{"Scan date": scan_date, "Started": progress.get("scan_started_at", ""),
                      "Finished": updated, "Analysed": analysed_count, "Failed": failed_count,

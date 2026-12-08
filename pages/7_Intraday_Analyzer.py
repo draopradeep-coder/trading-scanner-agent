@@ -1,8 +1,11 @@
 import streamlit as st
+from ui_theme import apply_theme
 import pandas as pd
 from intraday_signal_engine import scan_intraday_bars
 
 st.set_page_config(page_title="TraderPrp | Intraday Analyzer", page_icon="📊", layout="wide")
+
+apply_theme()
 st.title("📊 Intraday Analyzer")
 st.caption("Analyze completed intraday OHLCV bars for NSE/BSE cash equities. No Yahoo feed, broker connection or live market feed is connected.")
 st.warning("This tool requires you to supply intraday data as a CSV. It cannot create a live intraday signal from the daily bhavcopy scanner. Use completed bars only; never treat the score as a win probability.")

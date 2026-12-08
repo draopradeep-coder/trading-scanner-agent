@@ -2,16 +2,24 @@ name: Python smoke checks
 
 on:
   push:
-    branches: [main, feature/testing-readiness]
+    branches: [main, feature/testing-readiness, test-feature]
   pull_request:
     branches: [main]
+  # Scheduled workflows run from the repository's default branch. This becomes
+  # active after the tested test-feature changes are approved and merged.
+  schedule:
+    - cron: "0 15 * * 1-5" # 20:30 Asia/Kolkata, Monday-Friday
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   background-full-scan:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[launch-full-scan]')
+    if: >-
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[launch-full-scan]'))
+      || github.event_name == 'schedule'
+      || github.event_name == 'workflow_dispatch'
     concurrency:
       group: official-nse-bse-scanner-state
       cancel-in-progress: false
@@ -41,10 +49,49 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+      - name: Restore official bhavcopy archive cache
+        uses: actions/cache@v4
+        with:
+          path: .market_data_cache
+          key: official-bhavcopy-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            official-bhavcopy-${{ runner.os }}-
+
       - name: Run resumable NSE and BSE scan
         env:
           PYTHONUNBUFFERED: '1'
         run: python scripts/background_scan.py
+
+
+  live-bse-company-name:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/test-feature'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install BSE lookup dependencies
+        run: python -m pip install pandas requests numpy streamlit
+      - name: Verify live BSE scrip-code to issuer-name mapping
+        run: |
+          python - <<'PY'
+          from universe import fetch_bse_universe
+          from trade_plan_helpers import _company_name_map
+
+          universe = fetch_bse_universe()
+          rows = universe[universe["symbol"].astype(str).str.replace(r"\\.0$", "", regex=True) == "544275"]
+          if rows.empty:
+              raise SystemExit("BSE master did not return scrip code 544275.")
+          print("BSE universe row:", rows.iloc[0][["symbol", "name", "isin"]].to_dict())
+
+          name = _company_name_map().get(("BSE", "544275"), "")
+          print("Resolved company name:", name)
+          if "ICICI" not in name.upper() or "ETF" not in name.upper():
+              raise SystemExit("544275 did not resolve to ICICI Prudential Nifty200 Value 30 ETF.")
+          print("LIVE BSE COMPANY-NAME CHECK PASSED")
+          PY
 
   syntax-and-tests:
     runs-on: ubuntu-latest

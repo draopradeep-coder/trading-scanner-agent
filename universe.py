@@ -69,17 +69,30 @@ def _parse_bse_api_payload(payload):
         raise ValueError("BSE API returned an empty or unexpected securities response.")
     df = _clean_columns(pd.DataFrame(payload))
     symbol_col = next((c for c in ("SCRIP_CD", "SCRIP_CODE", "SC_CODE", "CODE") if c in df.columns), None)
-    name_col = next((c for c in (
-        "ISSUER_NAME", "SCRIP_NAME", "NAME", "COMPANY_NAME", "SECURITY_NAME",
-        "SCRIP_NM", "ISSUER", "LONG_NAME",
-    ) if c in df.columns), None)
+    # SCRIP_NAME identifies the listed security (including ETFs); ISSUER_NAME
+    # can be only the AMC/issuer, e.g. "ICICI Prudential Mutual Fund".
+    name_cols = [c for c in (
+        "SCRIP_NAME", "SCRIP_FULL_NAME", "SCRIPNAME", "SECURITY_NAME",
+        "SECURITYNAME", "NAME_OF_COMPANY", "COMPANY_NAME", "NAME",
+        "SCRIP_NM", "LONG_NAME", "ISSUER_NAME", "ISSUER", "ISSUERNAME",
+    ) if c in df.columns]
     isin_col = next((c for c in ("ISIN_NUMBER", "ISIN", "ISIN_CODE") if c in df.columns), None)
     group_col = next((c for c in ("GROUP", "SCRIP_GROUP") if c in df.columns), None)
     if not symbol_col:
         raise ValueError("BSE scrip-code field not found in API response: " + ", ".join(df.columns))
+
+    # BSE endpoints vary by version: some return SCRIP_NAME, others ISSUER_NAME.
+    # Combine candidate columns row-by-row so a present-but-empty field cannot
+    # mask a populated company-name field later in the response.
+    company_names = pd.Series("", index=df.index, dtype="object")
+    for column in name_cols:
+        values = df[column].fillna("").astype(str).str.strip()
+        company_names = company_names.mask(company_names.eq("") & values.ne(""), values)
+    company_names = company_names.mask(company_names.str.lower().isin(["nan", "none", "null"]), "")
+
     out = pd.DataFrame({
         "symbol": df[symbol_col].astype(str).str.strip(),
-        "name": df[name_col].astype(str).str.strip() if name_col else "",
+        "name": company_names,
         "isin": df[isin_col].astype(str).str.strip() if isin_col else "",
         "exchange": "BSE",
         "series": df[group_col].astype(str).str.strip() if group_col else "",
@@ -168,12 +181,81 @@ def _fetch_bse_fyers_master():
     out.attrs["source_warning"] = f"BSE universe loaded from FYERS public symbol master ({len(out)} rows)."
     return out
 
+def _is_descriptive_company_name(value, symbol=""):
+    name = str(value or "").strip()
+    if not name or name.lower() in ("nan", "none", "null", "<na>"):
+        return False
+    compact = name.replace(",", "").replace(".", "", 1).strip()
+    if compact.isdigit():
+        return False
+    return _normalise_bse_key(name) != _normalise_bse_key(symbol)
+
+
+def _normalise_bse_key(value):
+    code = str(value or "").strip().upper().replace(",", "")
+    if code.endswith(".0") and code[:-2].isdigit():
+        code = code[:-2]
+    return code
+
+
+def _enrich_bse_names_with_fyers(bse_frame, fyers_frame=None):
+    """Resolve BSE numeric scrip codes to descriptive FYERS names via ISIN/ticker."""
+    if bse_frame is None or bse_frame.empty:
+        return bse_frame
+    result = bse_frame.copy()
+    if "name" not in result.columns:
+        result["name"] = ""
+    if fyers_frame is None:
+        try:
+            fyers_frame = _fetch_bse_fyers_master()
+        except Exception:
+            return result
+    if fyers_frame is None or fyers_frame.empty:
+        return result
+
+    fyers_by_isin, fyers_by_symbol = {}, {}
+    for row in fyers_frame.to_dict("records"):
+        symbol = _normalise_bse_key(row.get("symbol", ""))
+        isin = str(row.get("isin", "") or "").strip().upper()
+        name = str(row.get("name", "") or "").strip()
+        if not _is_descriptive_company_name(name, symbol):
+            continue
+        if isin:
+            fyers_by_isin[isin] = name
+        if symbol:
+            fyers_by_symbol[symbol] = name
+
+    for index, row in result.iterrows():
+        symbol = _normalise_bse_key(row.get("symbol", ""))
+        current = str(row.get("name", "") or "").strip()
+        if _is_descriptive_company_name(current, symbol):
+            # Keep BSE's security-level SCRIP_NAME. If that field is a ticker,
+            # replace it with FYERS' descriptive security name when available.
+            ticker_match = fyers_by_symbol.get(_normalise_bse_key(current))
+            if ticker_match and ticker_match != current:
+                result.at[index, "name"] = ticker_match
+            continue
+
+        # Use ISIN only when BSE supplied no usable security name. Some FYERS
+        # rows expose the AMC/issuer rather than the listed ETF's full name.
+        isin = str(row.get("isin", "") or "").strip().upper()
+        resolved = fyers_by_isin.get(isin) if isin else None
+        if not resolved:
+            resolved = fyers_by_symbol.get(_normalise_bse_key(current)) if current else None
+        if resolved:
+            result.at[index, "name"] = resolved
+    return result
+
+
 def fetch_bse_universe():
-    """Prefer BSE beta API, then public masters, then legacy API."""
+    """Prefer BSE beta API, then public masters, then legacy API; enrich issuer names."""
     failures = []
     for loader in (_fetch_bse_beta, _fetch_bse_master_fallback, _fetch_bse_fyers_master):
         try:
-            return loader()
+            data = loader()
+            if loader is not _fetch_bse_fyers_master:
+                data = _enrich_bse_names_with_fyers(data)
+            return data
         except Exception as exc:
             failures.append(f"{loader.__name__}: {str(exc)[:220]}")
     try:
@@ -184,6 +266,7 @@ def fetch_bse_universe():
         )
         response.raise_for_status()
         data = _parse_bse_api_payload(response.json())
+        data = _enrich_bse_names_with_fyers(data)
         data.attrs["source_warning"] = "BSE beta and mirrors unavailable; loaded from legacy API."
         return data
     except Exception as exc:

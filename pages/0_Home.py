@@ -1,4 +1,8 @@
 import streamlit as st
+from ui_theme import apply_theme
+
+st.set_page_config(page_title="TraderPrp", page_icon="📈", layout="wide")
+apply_theme()
 from market_regime import detect_market_regime
 
 @st.cache_data(ttl=900, show_spinner=False)
