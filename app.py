@@ -198,37 +198,39 @@ def _int(v):
 
 
 def gate_check(snap):
-    """Picks unlock only when the whole NSE+BSE universe is scanned."""
+    """Allow picks from successful records; full-universe completion is not required."""
     c = (snap or {}).get("coverage", {}) or {}
-    uni, nse, bse = _int(c.get("Universe")), _int(c.get("NSE stocks")), _int(c.get("BSE stocks"))
-    ok, failed, pending = _int(c.get("Analysed")), _int(c.get("Failed")), _int(c.get("Pending"))
-    done, why = ok + failed, []
+    uni = _int(c.get("Universe"))
+    nse = _int(c.get("NSE stocks"))
+    bse = _int(c.get("BSE stocks"))
+    ok = _int(c.get("Analysed"))
+    failed = _int(c.get("Failed"))
+    pending = _int(c.get("Pending"))
+    done = ok + failed
+    candidates = sum(len((snap or {}).get(key, []) or []) for key in ("intraday", "swing", "recommendations"))
+    reasons = []
+    fresh = False
     if snap is None:
-        why.append("No verified official exchange scanner checkpoint is available.")
+        reasons.append("No verified official exchange scanner checkpoint is available.")
     else:
         try:
             from datetime import datetime
             from zoneinfo import ZoneInfo
             from trade_plan_helpers import _is_latest_completed_session
             today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
-            if not _is_latest_completed_session(snap.get("scan_date"), today):
-                why.append("Saved scan is not from the latest completed trading session. Refresh the official scan before using picks.")
+            fresh = bool(_is_latest_completed_session(snap.get("scan_date"), today))
+            if not fresh:
+                reasons.append("The available scan is not from the latest completed trading session.")
         except Exception:
-            why.append("Could not verify scan freshness. Picks remain locked.")
-        if not uni:
-            why.append("Stock universe is not loaded.")
-        if uni and not nse:
-            why.append("NSE stock list is missing.")
-        if uni and not bse:
-            why.append("BSE stock list is missing.")
-        if snap.get("scan_status") != "complete":
-            why.append("Scan is not complete.")
-        if pending:
-            why.append(f"{pending:,} stocks are still waiting to be scanned.")
-        if uni and done < uni and not pending:
-            why.append(f"{uni - done:,} stocks are not accounted for.")
-    return dict(ready=not why, reasons=why, universe=uni, analysed=ok, failed=failed, pending=pending,
-                done=done, progress=(done / uni if uni else 0.0))
+            reasons.append("Could not verify the market-session date.")
+        if not candidates:
+            reasons.append("No qualifying candidates are available in the saved scan.")
+    # Failed or pending symbols reduce coverage, but must never hide valid results
+    # from stocks that were successfully analysed.
+    ready = bool(snap is not None and fresh and candidates)
+    return dict(ready=ready, fresh=fresh, reasons=reasons, universe=uni, analysed=ok,
+                failed=failed, pending=pending, done=done,
+                progress=(done / uni if uni else 0.0), candidates=candidates)
 
 
 # ============================================================ UI helpers
@@ -818,24 +820,32 @@ def coverage(snap):
 
 
 def gate(snap, what, compact=False):
-    """True only when the whole NSE+BSE universe is scanned; otherwise explains why picks are locked."""
+    """Show available candidate rows even on partial scans; freshness controls actionability."""
     g = gate_check(snap)
+    rows_available = any((snap or {}).get(key) for key in ("intraday", "swing", "recommendations"))
     if g["ready"]:
-        note = f"{g['analysed']:,} of {g['universe']:,} stocks scanned"
-        if g["failed"]:
-            note += f", {g['failed']:,} excluded (see Scanner)"
-        st.markdown(f'<div class="tp-bar up">{chip("SCAN READY", "up")}<span>{html.escape(note)}</span></div>',
+        note = f"{g['analysed']:,} successfully analysed"
+        if g["failed"] or g["pending"]:
+            note += f" · {g['failed']:,} failed and {g['pending']:,} pending excluded"
+        st.markdown(f'<div class="tp-bar up">{chip("FRESH CANDIDATES", "up")}<span>{html.escape(note)}</span></div>',
                     unsafe_allow_html=True)
         return True
-    st.markdown(f'<div class="tp-bar">{chip("LOCKED")}<span>{html.escape(what)} unlock once every NSE and BSE '
-                f'stock is scanned.</span></div>', unsafe_allow_html=True)
+    if rows_available:
+        st.markdown(f'<div class="tp-bar wait">{chip("STALE REFERENCE PICKS", "wait")}<span>{html.escape(what)} from the last available scan are shown for research only.</span></div>',
+                    unsafe_allow_html=True)
+        for reason in g["reasons"]:
+            st.warning(reason)
+        st.warning("Do not use these old reference prices for a new trade. Refresh the official scan before acting.")
+        return True
+    st.markdown(f'<div class="tp-bar">{chip("NO PICKS AVAILABLE")}<span>{html.escape(what)} will appear as soon as qualifying stocks have been analysed.</span></div>',
+                unsafe_allow_html=True)
     if g["universe"]:
-        st.progress(min(g["progress"], 1.0), text=f"{g['done']:,} of {g['universe']:,} stocks accounted for")
-    if compact:
+        st.progress(min(g["progress"], 1.0), text=f"{g['analysed']:,} analysed · {g['failed']:,} failed · {g['pending']:,} pending")
+    if compact and g["reasons"]:
         st.caption(g["reasons"][0])
     else:
-        for r in g["reasons"]:
-            st.markdown(f"- {r}")
+        for reason in g["reasons"]:
+            st.markdown(f"- {reason}")
     nav_link("scanner")
     return False
 
@@ -980,7 +990,7 @@ def intraday():
                ("Risk / reward", row.get("Risk/reward"))])
     st.write(row.get("Reason", ""))
     st.warning(row.get("Risks", "Daily-bar reference only; confirm live VWAP, opening range and volume."))
-    if st.button("Add candidate to paper Trade Monitor", key="add_intraday"):
+    if st.button("Add candidate to paper Trade Monitor", key="add_intraday", disabled=not gate_check(snap)["ready"]):
         ok, msg = add_trade(pick, float(row["Entry ref"]), 1, float(row["Stop-loss"]),
                             float(row["T1"]), float(row["T2"]), float(row["T3"]))
         (st.success if ok else st.info)(msg)
@@ -1011,7 +1021,7 @@ def swing():
                ("Risk / reward", row.get("Risk/reward"))])
     st.write(row.get("Reason", ""))
     st.warning(row.get("Risks", "Daily-bar reference only; verify current price and liquidity."))
-    if st.button("Add swing candidate to paper Trade Monitor", key="add_swing"):
+    if st.button("Add swing candidate to paper Trade Monitor", key="add_swing", disabled=not gate_check(snap)["ready"]):
         ok, msg = add_trade(pick, float(row["Entry ref"]), 1, float(row["Stop-loss"]),
                             float(row["T1"]), float(row["T2"]), float(row["T3"]))
         (st.success if ok else st.info)(msg)
@@ -1046,7 +1056,7 @@ def recs():
                ("Risk / reward", row.get("Risk/reward"))])
     st.write(row.get("Reason", ""))
     st.warning(row.get("Risks", "Daily-bar reference only; verify current price and liquidity."))
-    if st.button("Add to paper Trade Monitor", key="add_recommendation"):
+    if st.button("Add to paper Trade Monitor", key="add_recommendation", disabled=not gate_check(snap)["ready"]):
         ok, msg = add_trade(pick, float(row["Entry ref"]), 1, float(row["Stop-loss"]),
                             float(row["T1"]), float(row["T2"]), float(row["T3"]))
         (st.success if ok else st.info)(msg)
