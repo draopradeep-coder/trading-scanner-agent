@@ -742,6 +742,42 @@ def awaiting(what, columns=None):
             st.caption(", ".join(columns))
 
 
+def _top_trade_candidates(rows, limit=10):
+    """Return up to ten distinct, fully-priced candidates ranked by setup quality."""
+    def number(value):
+        try:
+            cleaned = str(value).strip().replace(",", "").replace("₹", "").replace("R", "").replace("x", "")
+            return float(cleaned)
+        except (TypeError, ValueError):
+            return 0.0
+
+    ranked = []
+    seen = set()
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        symbol = str(row.get("Symbol") or row.get("symbol") or "").strip().upper()
+        if not symbol or symbol in seen:
+            continue
+        entry = number(row.get("Entry ref"))
+        stop = number(row.get("Stop-loss"))
+        t1 = number(row.get("T1"))
+        t2 = number(row.get("T2"))
+        t3 = number(row.get("T3"))
+        score = number(row.get("Score"))
+        rating = number(row.get("Stars"))
+        # Cash-equity long setups need complete, correctly ordered trade levels.
+        if not (entry > stop > 0 and t1 > entry and t2 >= t1 and t3 >= t2):
+            continue
+        if score <= 0 or rating <= 0:
+            continue
+        risk_reward = number(row.get("Risk/reward"))
+        seen.add(symbol)
+        ranked.append((rating, score, risk_reward, row))
+    ranked.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+    return [item[3] for item in ranked[:max(1, int(limit))]]
+
+
 def _company_first_frame(rows, snap=None):
     """Resolve legacy numeric BSE codes from the snapshot and show names first."""
     frame = pd.DataFrame(rows).copy()
@@ -970,7 +1006,9 @@ def intraday():
                           chip("TARGET HIT", "up"), chip("STOP-LOSS HIT", "dn"), chip("SETUP INVALIDATED", "dn"),
                           chip("AVOID", "dn")]), unsafe_allow_html=True)
     st.caption("Confirmation needs live price, VWAP, opening range, volume and market direction.")
-    rows = (snap or {}).get("intraday", [])
+    all_rows = (snap or {}).get("intraday", [])
+    rows = _top_trade_candidates(all_rows, 10)
+    st.caption(f"Showing the top {len(rows)} of {len(all_rows)} intraday setups · ranked by rating, score and risk/reward. Only complete, correctly priced setups are included.")
     prior = (snap or {}).get("previous_session", {}) or {}
     if prior.get("scan_date"):
         st.caption(f"Compared with {prior['scan_date']}: Selection is NEW if the stock was not among the previous session's qualifying candidates, or RETAINED if it still qualifies. These labels do not force stock rotation.")
@@ -1001,7 +1039,9 @@ def swing():
     snap = begin("Swing plan", "Ranked multi-day setups from official end-of-day data")
     if not gate(snap, "Swing picks"):
         return
-    rows = (snap or {}).get("swing", [])
+    all_rows = (snap or {}).get("swing", [])
+    rows = _top_trade_candidates(all_rows, 10)
+    st.caption(f"Showing the top {len(rows)} of {len(all_rows)} swing setups · ranked by rating, score and risk/reward. Only complete, correctly priced setups are included.")
     prior = (snap or {}).get("previous_session", {}) or {}
     if prior.get("scan_date"):
         st.caption(f"Compared with {prior['scan_date']}: Selection is NEW or RETAINED based on the previous session's qualifying candidates. Scores are recalculated from the latest official daily data.")
