@@ -114,6 +114,11 @@ input:focus,textarea:focus,[data-baseweb="select"]>div:focus-within {
 .tp-chip {font-size:.67rem!important;font-weight:850!important;letter-spacing:.04em!important}
 .radar-marketline {display:flex;gap:10px 22px;flex-wrap:wrap;margin:.6rem 0 1.1rem;padding:12px 15px}
 a {color:#6548c5}
+.tp-home-hero {position:relative;overflow:hidden;margin:.5rem 0 1.35rem;padding:clamp(1.1rem,2.5vw,1.8rem);border:1px solid #e5e0fb;border-radius:17px;background:linear-gradient(115deg,#fff 0%,#f5f2ff 58%,#eef5ff 100%);box-shadow:0 8px 24px rgba(65,54,128,.045)}
+.tp-home-hero:after {content:"";position:absolute;width:220px;height:220px;right:-55px;top:-115px;border-radius:50%;background:radial-gradient(circle,rgba(124,98,226,.13),rgba(124,98,226,0) 70%)}
+.tp-home-eyebrow {position:relative;z-index:1;color:#7052d8;font-size:10px;font-weight:900;letter-spacing:.15em}
+.tp-home-heading {position:relative;z-index:1;margin:.5rem 0 .35rem;color:#252a40;font-size:clamp(1.25rem,2.3vw,1.8rem);font-weight:850;letter-spacing:-.045em;line-height:1.2}
+.tp-home-copy {position:relative;z-index:1;max-width:760px;color:#73798a;font-size:.9rem;line-height:1.55}
 @media(max-width:700px) {
   [data-testid="stMainBlockContainer"],.block-container {padding:.8rem .72rem 2.5rem!important}
   .stApp h1 {font-size:1.62rem!important}
