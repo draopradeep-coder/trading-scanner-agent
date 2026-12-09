@@ -9,8 +9,14 @@ from market_regime import detect_market_regime
 def load_regime():
     return detect_market_regime()
 
-st.markdown("""<style>.block-container{padding-top:1.4rem}.hero{padding:1.5rem;border-radius:18px;background:linear-gradient(120deg,#101827,#263b58);color:white}</style>""",unsafe_allow_html=True)
-st.markdown('<div class="hero"><h1>📈 TraderPrp Trading Scanner</h1><p>Indian cash-equity research • Daily momentum & swing setups</p><p>Market context first. Stock selection second. Risk awareness always.</p></div>',unsafe_allow_html=True)
+st.title("Trading Scanner")
+st.caption("Indian cash-equity research · Market context, stock selection and disciplined risk review.")
+st.markdown(
+    '<div class="tp-home-hero"><div class="tp-home-eyebrow">MARKET PULSE</div>'
+    '<div class="tp-home-heading">Read the market before selecting a stock.</div>'
+    '<div class="tp-home-copy">A single workspace for NSE + BSE market context, breadth, sector strength and daily research setups.</div></div>',
+    unsafe_allow_html=True,
+)
 st.subheader("🌡️ Market overview")
 if st.button("Load / refresh official market overview", key="home_market_overview_refresh_v2"):
  load_regime.clear()
