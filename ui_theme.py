@@ -209,6 +209,22 @@ a {color:#b8aaff!important}
 [data-testid="stProgressBar"]>div {background:#27364b!important}
 [data-testid="stProgressBar"]>div>div {background:linear-gradient(90deg,#8a78ed,#5b9be6)!important}
 
+
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {
+  background:transparent!important;color:#c3cede!important;border-color:transparent!important
+}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] p {color:inherit!important}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover {
+  background:#202d45!important;color:#e8e2ff!important;border-color:#3d4770!important
+}
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-current="page"],
+[data-testid="stSidebar"] [data-testid="stPageLink-NavLink"][aria-current="true"] {
+  background:#29264a!important;color:#e0dbff!important;border-color:#6256a0!important
+}
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] strong {color:#f1f5fb!important}
+[data-testid="stSelectbox"] label,[data-testid="stSlider"] label,
+[data-testid="stMultiSelect"] label,[data-testid="stTextInput"] label {color:#dce5f1!important}
+
 </style>"""
 
 def apply_theme():
