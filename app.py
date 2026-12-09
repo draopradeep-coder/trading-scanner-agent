@@ -817,6 +817,41 @@ def _company_first_frame(rows, snap=None):
     return frame[ordered]
 
 
+def _trade_table_frame(rows, snap=None):
+    """Build the agreed compact, consistently ordered trade-plan table."""
+    frame = _company_first_frame(rows, snap)
+    aliases = {
+        "Current price": "Price",
+        "Entry": "Entry ref",
+        "SL": "Stop-loss",
+        "Star": "Stars",
+        "Date Time": "Data time",
+        "Trend": "Trend",
+        "Breakout": "Breakout",
+        "RSI": "RSI",
+        "Selection": "Selection",
+        "Change %": "Change %",
+        "Previous close": "Previous close",
+        "Above EMA 20": "Above EMA 20",
+        "Above EMA 50": "Above EMA 50",
+        "Volume ratio": "Volume ratio",
+    }
+    columns = [
+        "Company", "Symbol", "Current price", "Entry", "T1", "T2", "T3", "SL",
+        "Star", "Score", "Risk/reward", "Reason", "Risks", "Setup", "ATR",
+        "Date Time", "Trend", "Breakout", "RSI", "Selection", "Change %",
+        "Previous close", "Above EMA 20", "Above EMA 50", "Volume ratio",
+    ]
+    for display, source in aliases.items():
+        if display not in frame.columns:
+            frame[display] = frame[source] if source in frame.columns else "—"
+    for column in columns:
+        if column not in frame.columns:
+            frame[column] = "—"
+    # Display an explicit missing marker rather than silently dropping a field.
+    return frame[columns].copy()
+
+
 def _stock_option_label(row, snap=None):
     company = str(row.get("Company") or row.get("company_name") or "").strip()
     symbol = str(row.get("Symbol") or row.get("symbol") or "").strip()
@@ -1016,7 +1051,7 @@ def intraday():
         awaiting("Intraday reference candidates", ["Symbol", "Exchange", "Stars", "Score", "Entry ref", "Stop-loss", "Targets"])
         footer()
         return
-    st.dataframe(_company_first_frame(rows), hide_index=True, use_container_width=True)
+    st.dataframe(_trade_table_frame(rows, snap), hide_index=True, use_container_width=True)
     symbols = [str(r["Symbol"]) for r in rows]
     labels = {str(r["Symbol"]): _stock_option_label(r, snap) for r in rows}
     pick = st.selectbox("Inspect intraday candidate", symbols, format_func=lambda code: labels.get(str(code), str(code)), key="intraday_pick")
@@ -1049,7 +1084,7 @@ def swing():
         awaiting("Swing candidates", ["Symbol", "Stars", "Entry ref", "Stop-loss", "T1", "T2", "T3"])
         return
     df = pd.DataFrame(rows)
-    st.dataframe(_company_first_frame(rows), hide_index=True, use_container_width=True)
+    st.dataframe(_trade_table_frame(rows, snap), hide_index=True, use_container_width=True)
     symbols = df["Symbol"].astype(str).tolist()
     labels = {str(r["Symbol"]): _stock_option_label(r) for r in rows}
     pick = st.selectbox("Inspect swing candidate", symbols, format_func=lambda code: labels.get(str(code), str(code)), key="swing_pick")
