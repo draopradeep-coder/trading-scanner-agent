@@ -19,7 +19,7 @@ st.caption("NSE cash equities · 1-minute candles · VWAP + 15-minute opening ra
 
 IST = "Asia/Kolkata"
 MAX_LIVE_AGE_MINUTES = 5
-MAX_SYMBOLS = 20
+MAX_SYMBOLS = 10
 
 
 @st.cache_data(ttl=45, show_spinner=False)
@@ -77,7 +77,9 @@ def render_live_suggestions():
         st.stop()
     
     if not market_open:
-        st.info("NSE is closed. Showing the latest candles returned by the public feed for context only. These are historical prices, not live quotes or trade signals.")
+        st.info("NSE is closed. Historical candles are intentionally hidden here so yesterday's prices cannot look like today's intraday opportunities.")
+        st.caption("The next intraday scan will run only during the NSE cash-market session. No trade signals are issued outside market hours.")
+        st.stop()
     
     rows = []
     failures = []
@@ -88,20 +90,7 @@ def render_live_suggestions():
                 symbol = futures[future]
                 try:
                     bars, meta = future.result()
-                    if market_open:
-                        result = evaluate_live_setup(bars, pd.Timestamp.now(tz=IST))
-                    elif bars is not None and not bars.empty:
-                        last_bar = bars.iloc[-1]
-                        last_time = bars.index[-1]
-                        age_hours = max(0.0, (now - last_time).total_seconds() / 3600.0)
-                        result = {
-                            "status": "HISTORICAL — MARKET CLOSED",
-                            "price": round(float(last_bar["Close"]), 2),
-                            "age_min": round(age_hours * 60.0, 1),
-                            "reason": "Last available provider candle; not a live price and not an entry signal.",
-                        }
-                    else:
-                        result = {"status": "NO DATA", "reason": "Provider returned no candles."}
+                    result = evaluate_live_setup(bars, pd.Timestamp.now(tz=IST))
                     result["symbol"] = symbol
                     result["company_name"] = company_names.get(symbol, symbol)
                     result["feed_time"] = meta.get("last_bar_time")
@@ -118,14 +107,13 @@ def render_live_suggestions():
             st.dataframe(pd.DataFrame(failures), width="stretch", hide_index=True)
         st.stop()
     
-    status_order = {"LONG SETUP": 0, "WATCH": 1, "WAIT": 2, "STALE": 3, "NO LIVE DATA": 4, "HISTORICAL — MARKET CLOSED": 5, "NO DATA": 6}
+    status_order = {"LONG SETUP": 0, "WATCH": 1, "WAIT": 2, "STALE": 3, "NO LIVE DATA": 4, "NO DATA": 5}
     results["_order"] = results.status.map(status_order).fillna(9)
     results = results.sort_values(["_order", "score", "volume_ratio"], ascending=[True, False, False]).drop(columns="_order")
     setups = results[results.status.eq("LONG SETUP")]
     
-    st.subheader(f"Intraday feed results · {len(results)} NSE symbols checked" if market_open else f"Latest available intraday snapshot — historical · {len(results)} NSE symbols checked")
-    if not market_open:
-        st.caption("The values below are the last candles supplied by Yahoo Finance, with the provider timestamp shown per symbol. They may be delayed or incomplete. No trade setup is evaluated outside NSE market hours.")
+    st.subheader(f"Current-session intraday checks · {len(results)} NSE symbols checked")
+    st.caption("Only current-session completed candles are evaluated. Stale, missing or unconfirmed data cannot become a LONG SETUP.")
     if setups.empty and market_open:
         st.info("No stock currently meets every entry condition. This is intentional: the scanner will show WATCH rather than force a trade.")
     else:
@@ -134,7 +122,7 @@ def render_live_suggestions():
     columns = ["company_name", "symbol", "status", "score", "price", "vwap", "opening_high", "volume_ratio", "entry", "stop_loss", "target1", "target2", "target3", "age_min", "feed_time", "reason"]
     st.dataframe(results[[column for column in columns if column in results.columns]], width="stretch", hide_index=True)
     
-    st.subheader("Top 20 shortlist · quality filters")
+    st.subheader("Top 10 shortlist · quality filters")
     st.caption("Daily shortlist requires score ≥55, target-1 reward/risk ≥1.5R and RSI ≤75 where available. Live VWAP, opening-range, EMA, volume and freshness checks must still pass. A high score is not a guaranteed return.")
     st.subheader("Strategy rules")
     st.markdown(
