@@ -1395,7 +1395,7 @@ def excel():
 NAV = {
     "Picks": [("home", home, "Home", "🏠"), ("intraday", intraday, "Intraday plan", "⚡"),
               ("swing", swing, "Swing plan", "📈"), ("recs", recs, "Recommendations", "⭐")],
-    "My trades": [("monitor", monitor, "Trade monitor", "🎯"), ("watch", watch, "Priority watchlist", "📌")],
+    "My trades": [("monitor", monitor, "Trade monitor", "🎯"), ("watch", watch, "Saved watchlist", "📌")],
     "Market": [("breadth", breadth, "Market breadth", "📊"), ("sectors", sectors, "Sector rotation", "🔄"),
                ("nse_research", nse_research, "NSE MCP research", "🌐"),
                ("analyzer", analyzer, "Intraday analyzer", "🔬"), ("backtest", backtest, "Backtest", "🧪")],
