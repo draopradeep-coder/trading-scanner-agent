@@ -16,7 +16,7 @@ st.set_page_config(page_title="TraderPrp | Trading Intelligence", page_icon="�
 
 # ============================================================ storage
 DATA_DIR = Path(os.environ.get("TRADERPRP_DATA", Path(__file__).resolve().parent / "data"))
-DEFAULT_WATCHLIST = ["FORTIS", "CYIENT", "NETWEB"]
+DEFAULT_WATCHLIST = []
 SNAPSHOT_KEYS = {"scan_date", "source", "data_type", "last_updated"}
 _SUFFIX = re.compile(r"(\.(NS|BO|NSE|BSE))+$")
 DISCLAIMER = "Decision-support only. Not investment advice. No returns are guaranteed."
@@ -1009,12 +1009,13 @@ def home():
         else:
             st.info("A verified news provider is not connected yet. Current headlines are not fabricated or replaced with sample stories.")
 
-    st.subheader("Priority watchlist")
+    st.subheader("My saved watchlist")
+    st.caption("Manually saved stocks for personal tracking. This is not today's scanner shortlist or an intraday trade recommendation.")
     if watchlist:
         st.markdown(" ".join(chip(symbol, "info") for symbol in watchlist), unsafe_allow_html=True)
     else:
-        st.caption("Your priority watchlist is empty.")
-    st.page_link(PAGES["watch"], label="Manage priority watchlist", icon="📌")
+        st.caption("No saved stocks yet. Add symbols from Manage saved watchlist; no default stocks are preloaded.")
+    st.page_link(PAGES["watch"], label="Manage saved watchlist", icon="📌")
 
     st.subheader("Market snapshot")
     if breadth_data:
@@ -1202,7 +1203,7 @@ def monitor():
     st.warning("Status uses only the LTP you enter; it cannot reconstruct intraday price sequencing, gaps, charges or fills. Cloud filesystem storage may reset on redeploy, so download backups regularly.")
     footer()
 def watch():
-    snap = begin("Priority watchlist", "Your focus stocks. Separate from scanner picks and ratings.")
+    snap = begin("My saved watchlist", "Stocks you manually choose to track. Separate from fresh scanner picks and trade signals.")
     with st.form("add_watch", clear_on_submit=True):
         raw = st.text_input("Add symbol", placeholder="e.g. FORTIS")
         if st.form_submit_button("Add"):
@@ -1394,7 +1395,7 @@ def excel():
 NAV = {
     "Picks": [("home", home, "Home", "🏠"), ("intraday", intraday, "Intraday plan", "⚡"),
               ("swing", swing, "Swing plan", "📈"), ("recs", recs, "Recommendations", "⭐")],
-    "My trades": [("monitor", monitor, "Trade monitor", "🎯"), ("watch", watch, "Priority watchlist", "📌")],
+    "My trades": [("monitor", monitor, "Trade monitor", "🎯"), ("watch", watch, "Saved watchlist", "📌")],
     "Market": [("breadth", breadth, "Market breadth", "📊"), ("sectors", sectors, "Sector rotation", "🔄"),
                ("nse_research", nse_research, "NSE MCP research", "🌐"),
                ("analyzer", analyzer, "Intraday analyzer", "🔬"), ("backtest", backtest, "Backtest", "🧪")],
