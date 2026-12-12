@@ -138,3 +138,94 @@ def test_same_session_rescans_records_whose_saved_data_date_is_stale(monkeypatch
     assert summary["analyzed"] == 2
     assert summary["pending"] == 0
     assert scanner_engine._saved_data_date("1796342400000000").isoformat() == "2026-12-04"
+
+
+
+def test_old_last_trade_is_not_a_current_session_candidate(monkeypatch, tmp_path):
+    universe = pd.DataFrame([
+        {"symbol": "ABC", "exchange": "NSE"},
+        {"symbol": "ABC", "exchange": "BSE"},
+    ])
+    state = _prior_state(universe, "2026-12-11")
+    for record in state["records"].values():
+        record["result"]["data_date"] = "2026-12-04"
+
+    market_history = {
+        "NSE:ABC": pd.DataFrame({
+            "Date": ["2026-12-04"], "Open": [10.0], "High": [11.0],
+            "Low": [9.0], "Close": [10.5], "Volume": [1000],
+        }),
+        "BSE:ABC": pd.DataFrame({
+            "Date": ["2026-12-11"], "Open": [10.0], "High": [11.0],
+            "Low": [9.0], "Close": [10.5], "Volume": [1000],
+        }),
+        # Establish the latest NSE session even though ABC did not trade then.
+        "NSE:XYZ": pd.DataFrame({
+            "Date": ["2026-12-11"], "Open": [20.0], "High": [21.0],
+            "Low": [19.0], "Close": [20.5], "Volume": [2000],
+        }),
+    }
+    scanned = []
+
+    monkeypatch.setattr(scanner_engine, "load_progress", lambda include_legacy=False: state)
+    monkeypatch.setattr(scanner_engine, "STATE_FILE", str(tmp_path / "scanner_progress.json"))
+    monkeypatch.setattr(scanner_engine, "REMOTE_CLEAR_MARKER", str(tmp_path / "remote-cleared"))
+
+    def fake_scan(row, history):
+        scanned.append(row["exchange"])
+        data_date = "2026-12-04" if row["exchange"] == "NSE" else "2026-12-11"
+        return {
+            "status": "analyzed",
+            "candidate": True,
+            "result": {
+                "symbol": row["symbol"], "exchange": row["exchange"],
+                "score": 95, "volume_ratio": 2.0, "data_date": data_date,
+                "price": 10.5, "entry": 10.5, "stop_loss": 9.5,
+                "target1": 11.5, "target2": 12.5, "target3": 13.5,
+            },
+        }
+
+    monkeypatch.setattr(scanner_engine, "_scan_one_status", fake_scan)
+    candidates, summary, _ = scanner_engine.scan_batch(
+        universe, batch_size=10, workers=1, market_history=market_history
+    )
+
+    assert set(scanned) == {"NSE", "BSE"}
+    assert summary["candidates"] == 1
+    assert len(candidates) == 1
+    assert candidates.iloc[0]["exchange"] == "BSE"
+    saved = __import__("json").loads((tmp_path / "scanner_progress.json").read_text())
+    assert saved["records"]["NSE:ABC"]["candidate"] is False
+    assert saved["records"]["NSE:ABC"]["result"]["freshness_status"] == "stale"
+    assert saved["records"]["BSE:ABC"]["result"]["freshness_status"] == "current"
+
+
+def test_compact_snapshot_excludes_stale_and_non_candidate_rows():
+    from scripts.background_scan import _fresh_nse_snapshot_rows
+
+    state = {
+        "scan_date": "2026-12-11",
+        "records": {
+            "NSE:FRESH": {
+                "status": "analyzed", "exchange": "NSE", "candidate": True,
+                "result": {"data_date": "2026-12-11", "score": 80, "volume_ratio": 2},
+            },
+            "NSE:OLD": {
+                "status": "analyzed", "exchange": "NSE", "candidate": True,
+                "result": {"data_date": "1796342400000000", "score": 100, "volume_ratio": 5},
+            },
+            "NSE:NOTCANDIDATE": {
+                "status": "analyzed", "exchange": "NSE", "candidate": False,
+                "result": {"data_date": "2026-12-11", "score": 99, "volume_ratio": 4},
+            },
+            "BSE:OTHER": {
+                "status": "analyzed", "exchange": "BSE", "candidate": True,
+                "result": {"data_date": "2026-12-11", "score": 95, "volume_ratio": 3},
+            },
+        },
+    }
+
+    rows = _fresh_nse_snapshot_rows(state)
+
+    assert len(rows) == 1
+    assert rows[0]["result"]["data_date"] == "2026-12-11"
