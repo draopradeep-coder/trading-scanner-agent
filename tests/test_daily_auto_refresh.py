@@ -229,3 +229,26 @@ def test_compact_snapshot_excludes_stale_and_non_candidate_rows():
 
     assert len(rows) == 1
     assert rows[0]["result"]["data_date"] == "2026-12-11"
+
+
+
+def test_company_name_map_includes_nse_security_master(monkeypatch):
+    import trade_plan_helpers as helpers
+
+    nse = pd.DataFrame([{
+        "symbol": "KSHINTL", "name": "KSH International Ltd",
+        "isin": "INE0XYZ01010", "exchange": "NSE", "series": "EQ",
+    }])
+    bse = pd.DataFrame([{
+        "symbol": "544275", "name": "ICICI Prudential Nifty200 Value 30 ETF",
+        "isin": "INF109KC1VY1", "exchange": "BSE", "series": "A",
+    }])
+    monkeypatch.setattr(helpers, "fetch_nse_universe", lambda: nse)
+    monkeypatch.setattr(helpers, "fetch_bse_universe", lambda: bse)
+    monkeypatch.setattr(helpers, "_fetch_bse_fyers_master", lambda: pd.DataFrame())
+    helpers._company_name_map.clear()
+
+    names = helpers._company_name_map()
+    assert names[("NSE", "KSHINTL")] == "KSH International Ltd"
+    assert names[("BSE", "544275")] == "ICICI Prudential Nifty200 Value 30 ETF"
+    helpers._company_name_map.clear()
