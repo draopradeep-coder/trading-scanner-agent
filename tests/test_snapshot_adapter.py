@@ -109,3 +109,28 @@ def test_snapshot_resolves_legacy_bse_numeric_scrip_code(monkeypatch):
     assert row["Company"] == "ICICI Prudential Nifty200 Value 30 ETF"
     universe_row = next(item for item in snap["universe"] if item["Symbol"] == "544275")
     assert universe_row["Company"] == "ICICI Prudential Nifty200 Value 30 ETF"
+
+
+
+def test_snapshot_excludes_old_per_stock_rows_from_recommendations():
+    data = _checkpoint()
+    data["records"]["NSE:STALE"] = {
+        "status": "analyzed",
+        "symbol": "STALE",
+        "exchange": "NSE",
+        "company_name": "Stale Example Ltd",
+        "result": {
+            "symbol": "STALE", "exchange": "NSE", "company_name": "Stale Example Ltd",
+            "price": 999, "entry": 999, "stop_loss": 900,
+            "target1": 1100, "target2": 1200, "target3": 1300,
+            "score": 100, "rsi14": 50, "atr14": 5, "volume_ratio": 9,
+            "breakout20": True, "trend_up": True, "data_date": "2026-12-03",
+            "quality_warnings": [],
+        },
+    }
+    data["universe_total"] = 4
+    snap = build_app_snapshot(data)
+    assert "STALE" in [row["Symbol"] for row in snap["universe"]]
+    assert "STALE" not in [row["Symbol"] for row in snap["recommendations"]]
+    assert "STALE" not in [row["Symbol"] for row in snap["intraday"]]
+    assert "STALE" not in [row["Symbol"] for row in snap["swing"]]
