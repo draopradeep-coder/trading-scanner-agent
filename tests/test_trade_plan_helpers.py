@@ -144,3 +144,16 @@ def test_bse_security_name_is_not_replaced_by_generic_fund_house():
     }])
     enriched = universe._enrich_bse_names_with_fyers(bse, fyers)
     assert enriched.loc[0, "name"] == "ICICI Prudential Nifty200 Quality 30 ETF"
+
+
+
+def test_legacy_epoch_microsecond_data_date_is_parsed():
+    from trade_plan_helpers import _as_date
+
+    assert _as_date("1796342400000000") == date(2026, 12, 4)
+
+
+def test_iso_timestamp_data_date_is_parsed():
+    from trade_plan_helpers import _as_date
+
+    assert _as_date("2026-12-11T00:00:00") == date(2026, 12, 11)

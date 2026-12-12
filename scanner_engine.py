@@ -249,6 +249,31 @@ def clear_progress():
         marker.write(datetime.now(ZoneInfo("Asia/Kolkata")).isoformat())
 
 
+def refresh_remote_progress_cache():
+    """Force the next dashboard read to fetch the newest published checkpoint."""
+    global _REMOTE_PROGRESS_CACHE
+    _REMOTE_PROGRESS_CACHE = {"expires": 0.0, "payload": None}
+
+
+def _saved_data_date(value):
+    """Parse ISO dates and legacy pandas epoch timestamps saved in old checkpoints."""
+    if value is None:
+        return None
+    raw = str(value).strip()
+    if not raw:
+        return None
+    if raw.lstrip("+-").isdigit():
+        number = int(raw)
+        digits = len(raw.lstrip("+-"))
+        unit = "ns" if digits >= 18 else "us" if digits >= 15 else "ms" if digits >= 12 else None
+        if unit is None:
+            return None
+        parsed = pd.to_datetime(number, unit=unit, errors="coerce")
+    else:
+        parsed = pd.to_datetime(raw, errors="coerce")
+    return None if pd.isna(parsed) else parsed.date()
+
+
 def _canonical_key(row):
     exchange = str(row.get("exchange", "")).strip().upper()
     symbol = str(row.get("symbol", "")).strip().upper()
@@ -370,7 +395,22 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2, market_h
         existing = records.get(key)
 
         if existing and existing.get("status") == "analyzed":
-            continue
+            # A prior "analyzed" flag is not proof that its price is current.
+            # Compare the saved row date with this security's newest official
+            # bhavcopy row; stale legacy records must be recalculated.
+            history_frame = market_history.get(key)
+            if isinstance(history_frame, pd.DataFrame) and not history_frame.empty and "Date" in history_frame:
+                latest_security_date = pd.to_datetime(
+                    history_frame["Date"], errors="coerce"
+                ).max()
+                saved_result = existing.get("result") if isinstance(existing.get("result"), dict) else {}
+                saved_date = _saved_data_date(saved_result.get("data_date"))
+                if pd.notna(latest_security_date) and saved_date is not None and saved_date >= latest_security_date.date():
+                    continue
+                # Missing or older saved dates are queued for a fresh calculation.
+            else:
+                # No newer official rows are available for this security.
+                continue
         if existing and existing.get("status") == "failed":
             if not retry_failed:
                 continue

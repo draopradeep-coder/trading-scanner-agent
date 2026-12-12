@@ -4,6 +4,7 @@ from ui_theme import apply_theme
 from trade_management import update_trade_status
 from trade_monitor_store import load_saved_trades, save_trade_rows
 from trade_plan_helpers import load_trade_plan_candidates
+from scanner_engine import refresh_remote_progress_cache
 from datetime import date
 
 st.set_page_config(page_title="TraderPrp | Next Session Plan", page_icon="🗓️", layout="wide")
@@ -11,6 +12,10 @@ st.set_page_config(page_title="TraderPrp | Next Session Plan", page_icon="🗓�
 apply_theme()
 st.title("🗓️ Next Session Plan")
 st.caption(f"{date.today().isoformat()} · Indian NSE/BSE cash equities only · Research and paper-trading workflow")
+
+if st.button("↻ Refresh latest official scan", type="primary"):
+    refresh_remote_progress_cache()
+
 
 # Read the durable, verified scanner checkpoint (GitHub snapshot fallback),
 # not only Streamlit's temporary per-instance file. This prevents Cloud restarts
@@ -35,7 +40,7 @@ if missing:
 
 df = df.dropna(subset=["price", "entry", "stop_loss", "target1", "target2", "target3"])
 df = df[(df["entry"] > df["stop_loss"]) & (df["target1"] > df["entry"])]
-df = df.sort_values(["score", "volume_ratio"], ascending=False).head(30).copy()
+df = df.sort_values(["score", "volume_ratio"], ascending=False).head(10).copy()
 if df.empty:
     st.warning("No valid risk/reward plans were found in the saved scan.")
     st.stop()
@@ -99,7 +104,7 @@ with swing:
 with intraday:
     st.subheader("Intraday watchlist — confirmation required")
     st.warning("The current app has daily candles only and no live intraday feed. It cannot calculate a valid opening range, VWAP or live intraday entry/exit. Do not treat these levels as intraday signals.")
-    intraday_df = df.head(15).copy()
+    intraday_df = df.head(10).copy()
     intraday_df["Monday check"] = "Observe first 15–30 min; require price above VWAP and opening-range high with supportive volume"
     intraday_df["invalid_if"] = "Gap below stop, weak volume, failed breakout, or broad-market deterioration"
     st.dataframe(intraday_df[["company_name", "symbol", "exchange", "score", "price", "entry", "stop_loss", "target1", "Monday check", "invalid_if"]], use_container_width=True, hide_index=True)

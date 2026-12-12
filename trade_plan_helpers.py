@@ -1,5 +1,6 @@
 """Shared daily scanner candidate loader with conservative quality filters."""
 from datetime import datetime, date, timedelta
+import time
 from zoneinfo import ZoneInfo
 import pandas as pd
 from scanner_engine import load_progress
@@ -86,10 +87,24 @@ OFFICIAL_SOURCE = "NSE+BSE official UDiFF bhavcopy"
 
 
 def _as_date(value):
-    try:
-        return date.fromisoformat(str(value)[:10])
-    except (TypeError, ValueError):
+    if value is None:
         return None
+    raw = str(value).strip()
+    if not raw:
+        return None
+    if raw.lstrip("+-").isdigit():
+        number = int(raw)
+        digits = len(raw.lstrip("+-"))
+        unit = "ns" if digits >= 18 else "us" if digits >= 15 else "ms" if digits >= 12 else None
+        if unit is None:
+            return None
+        parsed = pd.to_datetime(number, unit=unit, errors="coerce")
+        return None if pd.isna(parsed) else parsed.date()
+    try:
+        return date.fromisoformat(raw[:10])
+    except (TypeError, ValueError):
+        parsed = pd.to_datetime(raw, errors="coerce")
+        return None if pd.isna(parsed) else parsed.date()
 
 
 def _load_verified_checkpoint():
@@ -98,7 +113,7 @@ def _load_verified_checkpoint():
     compact = None
     try:
         compact_url = REMOTE_STATE_URL.replace("scanner_progress.json", "scanner_snapshot.json")
-        response = requests.get(compact_url, timeout=(5, 30))
+        response = requests.get(compact_url, headers={"Cache-Control": "no-cache", "Pragma": "no-cache"}, params={"refresh": str(time.time_ns())}, timeout=(5, 30))
         response.raise_for_status()
         remote = response.json()
         rows = remote.get("records") if isinstance(remote, dict) else None
@@ -178,6 +193,18 @@ def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
     if not rows:
         return progress, None, "No successful analysis records are available yet."
     df = pd.DataFrame(rows)
+    latest_session = _as_date(scan_date)
+    if latest_session:
+        # Never present an old or undated per-stock close as if it belongs to
+        # the latest exchange session. Legacy checkpoints may encode dates as epoch-us.
+        raw_dates = df["data_date"] if "data_date" in df.columns else pd.Series(None, index=df.index)
+        row_dates = raw_dates.map(_as_date)
+        df = df[row_dates.ge(latest_session)].copy()
+        if df.empty:
+            return progress, None, (
+                f"The checkpoint says {scan_date}, but its saved stock prices are older. "
+                "Those stale rows are being withheld until the official scanner republishes current-session data."
+            )
     required = ["symbol", "exchange", "price", "entry", "stop_loss", "target1", "target2", "target3", "score"]
     missing = [c for c in required if c not in df.columns]
     if missing:
