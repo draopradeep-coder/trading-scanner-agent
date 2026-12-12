@@ -7,7 +7,7 @@ from scanner_engine import load_progress
 import json
 import requests
 import streamlit as st
-from universe import fetch_bse_universe, _fetch_bse_fyers_master
+from universe import fetch_nse_universe, fetch_bse_universe, _fetch_bse_fyers_master
 
 
 def _normalize_security_code(value):
@@ -21,11 +21,24 @@ def _normalize_security_code(value):
 @st.cache_data(ttl=86400, show_spinner=False)
 def _company_name_map():
     """Build an exchange-qualified lookup from the NSE/BSE security master."""
-    # Load BSE independently. The combined NSE+BSE loader can fail as a whole
-    # when either exchange is temporarily unavailable, which previously caused
-    # every BSE name lookup to silently fall back to its numeric scrip code.
-    bse = fetch_bse_universe()
+    # Resolve both exchanges from their official security masters. Earlier
+    # versions populated only BSE, leaving NSE tickers displayed as unavailable.
     names = {}
+    try:
+        nse = fetch_nse_universe()
+        for row in nse.to_dict("records"):
+            symbol = _normalize_security_code(row.get("symbol", ""))
+            name = str(row.get("name", "")).strip()
+            if symbol and name and name.lower() not in ("nan", "none", "null") and not name.isdigit() and _normalize_security_code(name) != symbol:
+                names[("NSE", symbol)] = name
+    except Exception:
+        pass
+
+    # Load BSE independently; an outage must not discard already-resolved NSE names.
+    try:
+        bse = fetch_bse_universe()
+    except Exception:
+        return names
     for row in bse.to_dict("records"):
         symbol = _normalize_security_code(row.get("symbol", ""))
         name = str(row.get("name", "")).strip()

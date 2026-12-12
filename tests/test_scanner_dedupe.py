@@ -26,7 +26,7 @@ def test_scan_batch_deduplicates_normalized_universe_and_counts_pending():
     outcomes = []
     def fake_scan(row, market_history):
         outcomes.append(row["symbol"])
-        return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50, "volume_ratio": 1.0}, "candidate": True}
+        return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50, "volume_ratio": 1.0, "data_date": "2026-12-07"}, "candidate": True}
 
     with tempfile.TemporaryDirectory() as tmp:
         state_file = tmp + "/progress.json"
@@ -54,7 +54,7 @@ def test_retry_failed_only_retries_failed_records():
             calls = []
             def retry_scan(row, market_history):
                 calls.append(row["symbol"])
-                return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50, "volume_ratio": 1.0}, "candidate": True}
+                return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50, "volume_ratio": 1.0, "data_date": "2026-12-07"}, "candidate": True}
             with patch.object(se, "_scan_one_status", retry_scan):
                 candidates, summary, status = se.scan_batch(universe, batch_size=1000, retry_failed=True, workers=1, market_history=_verified_market_history())
             assert set(calls) == {"ABC", "DEF"}
@@ -79,7 +79,7 @@ def test_retry_failed_queue_drains_over_multiple_batches():
         retry_calls = []
         def retry_success(row, market_history):
             retry_calls.append(row["symbol"])
-            return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50, "volume_ratio": 1.0}, "candidate": True}
+            return {"status": "analyzed", "result": {"symbol": row["symbol"], "score": 50, "volume_ratio": 1.0, "data_date": "2026-12-07"}, "candidate": True}
         with patch.object(se, "STATE_FILE", state_file), patch.object(se, "_load_remote_progress", return_value=None), patch.object(se, "_scan_one_status", retry_success):
             _, retry1, _ = se.scan_batch(universe, batch_size=1000, retry_failed=True, workers=1, market_history=_verified_market_history())
             assert retry1["analyzed"] == 1000

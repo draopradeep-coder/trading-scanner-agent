@@ -405,12 +405,20 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2, market_h
                 ).max()
                 saved_result = existing.get("result") if isinstance(existing.get("result"), dict) else {}
                 saved_date = _saved_data_date(saved_result.get("data_date"))
-                if pd.notna(latest_security_date) and saved_date is not None and saved_date >= latest_security_date.date():
+                # A security is reusable only when its saved close is from
+                # the latest shared NSE+BSE session AND matches its own latest
+                # official row. A thinly traded stock's older last trade is not
+                # a current-session price and must never remain a recommendation.
+                if (
+                    pd.notna(latest_security_date)
+                    and saved_date is not None
+                    and saved_date == latest_security_date.date()
+                    and saved_date.isoformat() == latest_session
+                ):
                     continue
-                # Missing or older saved dates are queued for a fresh calculation.
-            else:
-                # No newer official rows are available for this security.
-                continue
+                # Missing, older, or inconsistent dates are recalculated below.
+            # If official history is missing, let _scan_one_status record a
+            # failure rather than retaining an old analyzed/candidate record.
         if existing and existing.get("status") == "failed":
             if not retry_failed:
                 continue
@@ -455,6 +463,28 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2, market_h
                 outcome = future.result()
             except Exception as exc:
                 outcome = {"status": "failed", "reason": str(exc)[:180]}
+            # Only a stock with an official close on the latest shared
+            # exchange session can qualify as a fresh recommendation. Keep
+            # older-history rows for audit/coverage, but never surface them.
+            result = outcome.get("result") if isinstance(outcome.get("result"), dict) else None
+            candidate = bool(outcome.get("candidate", False))
+            reason = outcome.get("reason", "")
+            if outcome.get("status") == "analyzed" and result is not None:
+                result_date = _saved_data_date(result.get("data_date"))
+                if result_date is None or result_date.isoformat() != latest_session:
+                    candidate = False
+                    result["freshness_status"] = "stale"
+                    warning = (
+                        f"Excluded from recommendations: latest official close is "
+                        f"{result_date.isoformat() if result_date else 'undated'}, "
+                        f"not the latest shared NSE/BSE session {latest_session}."
+                    )
+                    warnings = result.setdefault("quality_warnings", [])
+                    if warning not in warnings:
+                        warnings.append(warning)
+                    reason = warning
+                else:
+                    result["freshness_status"] = "current"
             previous = records.get(key, {})
             records[key] = {
                 "symbol": str(row.get("symbol", "")),
@@ -462,9 +492,9 @@ def scan_batch(universe, batch_size=200, retry_failed=False, workers=2, market_h
                 "company_name": str(row.get("name", "")).strip(),
                 "retry_count": int(previous.get("retry_count", 0)) + (1 if previous.get("status") == "failed" else 0),
                 "status": outcome["status"],
-                "reason": outcome.get("reason", ""),
-                "candidate": bool(outcome.get("candidate", False)),
-                "result": outcome.get("result")
+                "reason": reason,
+                "candidate": candidate,
+                "result": result
             }
             completed_since_checkpoint += 1
             # Batch atomic writes to avoid rewriting the entire growing checkpoint

@@ -42,6 +42,7 @@ def build_app_snapshot(progress):
         for item in previous_candidates if isinstance(item, dict)
     }
     company_names = _load_company_name_lookup()
+    scan_date = str(progress.get("scan_date", ""))
     exchange_counts = {"NSE": 0, "BSE": 0}
     for key, record in records.items():
         if not isinstance(record, dict):
@@ -69,6 +70,12 @@ def build_app_snapshot(progress):
                              "Reason": str(record.get("reason", "Analysis failed"))[:180],
                              "Time": progress.get("updated", "")})
         if status != "analyzed" or not result:
+            continue
+        # Do not let old per-stock last-trade rows leak into current-session
+        # recommendations, even when the overall checkpoint scan is recent.
+        from scanner_engine import _saved_data_date
+        result_date = _saved_data_date(result.get("data_date"))
+        if result_date is None or result_date.isoformat() != scan_date:
             continue
         score = int(_num(result.get("score")))
         prior = previous_by_key.get(f"{exchange}:{symbol}")

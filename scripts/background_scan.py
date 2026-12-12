@@ -12,12 +12,40 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from universe import load_full_universe
-from scanner_engine import scan_batch, load_progress
+from scanner_engine import scan_batch, load_progress, _saved_data_date
 
 BATCH_SIZE = 1000
 WORKERS = 4
 STATE_PATH = Path("scanner_progress.json")
 SNAPSHOT_PATH = Path("scanner_snapshot.json")
+
+
+def _fresh_nse_snapshot_rows(state):
+    """Return only current-session NSE candidates for the dashboard snapshot."""
+    scan_date = str(state.get("scan_date") or "")
+    records = state.get("records", {})
+    rows = []
+    for item in records.values():
+        if (
+            not isinstance(item, dict)
+            or item.get("status") != "analyzed"
+            or not item.get("candidate")
+            or str(item.get("exchange", "")).upper() != "NSE"
+            or not isinstance(item.get("result"), dict)
+        ):
+            continue
+        result_date = _saved_data_date(item["result"].get("data_date"))
+        if result_date is None or result_date.isoformat() != scan_date:
+            continue
+        rows.append(item)
+    rows.sort(
+        key=lambda item: (
+            float(item["result"].get("score", 0) or 0),
+            float(item["result"].get("volume_ratio", 0) or 0),
+        ),
+        reverse=True,
+    )
+    return rows[:1500]
 
 
 def persist_checkpoint():
@@ -30,8 +58,9 @@ def persist_checkpoint():
     # Keep the Cloud-facing NSE feed compact instead of downloading the full universe.
     state = json.loads(STATE_PATH.read_text(encoding="utf-8"))
     records = state.get("records", {})
-    nse_rows = [item for item in records.values() if item.get("status") == "analyzed" and item.get("exchange") == "NSE" and isinstance(item.get("result"), dict)]
-    nse_rows.sort(key=lambda item: (float(item["result"].get("score", 0) or 0), float(item["result"].get("volume_ratio", 0) or 0)), reverse=True)
+    # The compact dashboard feed must never be filled with stale,
+    # non-candidate or undated rows merely because they have high old scores.
+    nse_rows = _fresh_nse_snapshot_rows(state)
     snapshot = {"scan_date": state.get("scan_date"), "updated": state.get("updated"), "data_source": state.get("data_source"), "universe_total": state.get("universe_total"), "records": nse_rows[:1500]}
     SNAPSHOT_PATH.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
 
