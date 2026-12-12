@@ -194,10 +194,11 @@ def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
         return progress, None, "No successful analysis records are available yet."
     df = pd.DataFrame(rows)
     latest_session = _as_date(scan_date)
-    if latest_session and "data_date" in df.columns:
-        # Never present an old per-stock close as if it belongs to the latest
-        # exchange session. Legacy checkpoints may encode dates as epoch-us.
-        row_dates = df["data_date"].map(_as_date)
+    if latest_session:
+        # Never present an old or undated per-stock close as if it belongs to
+        # the latest exchange session. Legacy checkpoints may encode dates as epoch-us.
+        raw_dates = df["data_date"] if "data_date" in df.columns else pd.Series(None, index=df.index)
+        row_dates = raw_dates.map(_as_date)
         df = df[row_dates.ge(latest_session)].copy()
         if df.empty:
             return progress, None, (
