@@ -34,8 +34,11 @@ def _company_name_map():
     except Exception:
         pass
 
-    # Load BSE independently so a temporary NSE outage cannot block BSE names.
-    bse = fetch_bse_universe()
+    # Load BSE independently; an outage must not discard already-resolved NSE names.
+    try:
+        bse = fetch_bse_universe()
+    except Exception:
+        return names
     for row in bse.to_dict("records"):
         symbol = _normalize_security_code(row.get("symbol", ""))
         name = str(row.get("name", "")).strip()
