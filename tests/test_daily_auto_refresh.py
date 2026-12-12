@@ -252,3 +252,20 @@ def test_company_name_map_includes_nse_security_master(monkeypatch):
     assert names[("NSE", "KSHINTL")] == "KSH International Ltd"
     assert names[("BSE", "544275")] == "ICICI Prudential Nifty200 Value 30 ETF"
     helpers._company_name_map.clear()
+
+
+
+def test_dashboard_does_not_fall_back_to_stale_local_snapshot(monkeypatch):
+    import app
+    import snapshot_adapter
+
+    stale_local = {
+        "scan_date": "2026-12-04",
+        "source": "NSE+BSE official UDiFF bhavcopy",
+        "data_type": "official_eod",
+        "last_updated": "2026-12-04T18:00:00",
+        "intraday": [{"Symbol": "KSHINTL", "Score": 100}],
+    }
+    monkeypatch.setattr(snapshot_adapter, "load_official_snapshot", lambda: None)
+    monkeypatch.setattr(app, "_read", lambda name, default=None: stale_local)
+    assert app.load_snapshot() is None
