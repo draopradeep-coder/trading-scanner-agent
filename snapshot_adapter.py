@@ -42,6 +42,7 @@ def build_app_snapshot(progress):
         for item in previous_candidates if isinstance(item, dict)
     }
     company_names = _load_company_name_lookup()
+    scan_date = str(progress.get("scan_date", ""))
     exchange_counts = {"NSE": 0, "BSE": 0}
     for key, record in records.items():
         if not isinstance(record, dict):
