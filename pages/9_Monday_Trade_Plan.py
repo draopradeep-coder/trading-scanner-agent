@@ -40,7 +40,7 @@ if missing:
 
 df = df.dropna(subset=["price", "entry", "stop_loss", "target1", "target2", "target3"])
 df = df[(df["entry"] > df["stop_loss"]) & (df["target1"] > df["entry"])]
-df = df.sort_values(["score", "volume_ratio"], ascending=False).head(30).copy()
+df = df.sort_values(["score", "volume_ratio"], ascending=False).head(10).copy()
 if df.empty:
     st.warning("No valid risk/reward plans were found in the saved scan.")
     st.stop()
@@ -104,7 +104,7 @@ with swing:
 with intraday:
     st.subheader("Intraday watchlist — confirmation required")
     st.warning("The current app has daily candles only and no live intraday feed. It cannot calculate a valid opening range, VWAP or live intraday entry/exit. Do not treat these levels as intraday signals.")
-    intraday_df = df.head(15).copy()
+    intraday_df = df.head(10).copy()
     intraday_df["Monday check"] = "Observe first 15–30 min; require price above VWAP and opening-range high with supportive volume"
     intraday_df["invalid_if"] = "Gap below stop, weak volume, failed breakout, or broad-market deterioration"
     st.dataframe(intraday_df[["company_name", "symbol", "exchange", "score", "price", "entry", "stop_loss", "target1", "Monday check", "invalid_if"]], use_container_width=True, hide_index=True)
