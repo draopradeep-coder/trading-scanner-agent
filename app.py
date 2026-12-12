@@ -58,7 +58,7 @@ def refresh_scanner_checkpoint():
 
 
 def load_snapshot():
-    """Read the newest durable NSE+BSE checkpoint; local JSON is fallback only."""
+    """Read only a verified remote NSE+BSE checkpoint; never revive a stale local snapshot."""
     try:
         from snapshot_adapter import load_official_snapshot
         snap = load_official_snapshot()
@@ -66,8 +66,10 @@ def load_snapshot():
             return snap
     except Exception:
         pass
-    snap = _read("latest_snapshot.json", None)
-    return snap if isinstance(snap, dict) and SNAPSHOT_KEYS <= snap.keys() else None
+    # A local snapshot can survive across app restarts and silently preserve old
+    # recommendations when the remote scanner checkpoint is unavailable.
+    # Fail closed instead of presenting that file as current market data.
+    return None
 
 
 def get_watchlist():
