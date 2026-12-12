@@ -8,6 +8,7 @@ from ui_theme import apply_theme
 from public_intraday_feed import fetch_intraday_bars
 from live_intraday_strategy import evaluate_live_setup
 from trade_plan_helpers import load_trade_plan_candidates
+from scanner_engine import refresh_remote_progress_cache
 from trade_management import update_trade_status
 from trade_monitor_store import load_saved_trades, save_trade_rows
 
@@ -27,34 +28,41 @@ def cached_intraday(symbol):
     return fetch_intraday_bars(symbol, "NSE")
 
 
-progress, daily, error = load_trade_plan_candidates(5000, 55, min_rr=1.5, max_rsi=75)
-if error:
-    st.error(error)
-    st.info("The live intraday shortlist uses the latest valid exchange scan to select liquid NSE cash-equity candidates. No stale daily recommendations are shown.")
-    st.stop()
-
-nse = daily[daily["exchange"].astype(str).str.upper().eq("NSE")].copy()
-nse["score"] = pd.to_numeric(nse.get("score"), errors="coerce").fillna(0)
-nse["volume_ratio"] = pd.to_numeric(nse["volume_ratio"], errors="coerce").fillna(0) if "volume_ratio" in nse.columns else 0.0
-nse["price"] = pd.to_numeric(nse.get("price"), errors="coerce").fillna(0)
-nse["intraday_priority"] = (
-    nse["score"]
-    + nse["volume_ratio"].clip(0, 5) * 3
-    + pd.to_numeric(nse["breakout20"] if "breakout20" in nse.columns else pd.Series(0, index=nse.index), errors="coerce").fillna(0) * 5
-    + pd.to_numeric(nse["trend_up"] if "trend_up" in nse.columns else pd.Series(0, index=nse.index), errors="coerce").fillna(0) * 5
-)
-nse = nse[nse["price"] > 0].drop_duplicates("symbol").copy()
-if "company_name" not in nse.columns:
-    nse["company_name"] = nse["symbol"].astype(str)
-nse["company_name"] = nse["company_name"].fillna("").astype(str).str.strip()
-nse.loc[nse["company_name"].eq(""), "company_name"] = nse.loc[nse["company_name"].eq(""), "symbol"].astype(str)
-company_names = dict(zip(nse["symbol"].astype(str), nse["company_name"].astype(str)))
-# Keep only the strongest daily-screen candidates; live candle rules still decide
-# whether any of these qualify as an actionable intraday setup.
-nse = nse.sort_values(["intraday_priority", "score", "volume_ratio"], ascending=False).head(MAX_SYMBOLS)
 
 @st.fragment(run_every="60s")
 def render_live_suggestions():
+    refresh = st.button("↻ Refresh live intraday suggestions", type="primary", width="stretch")
+    if refresh:
+        refresh_remote_progress_cache()
+        cached_intraday.clear()
+
+    # Reload the daily shortlist inside the fragment. The fragment reruns every
+    # minute, so a newly published official scan is reflected without a full-page
+    # browser reload.
+    progress, daily, error = load_trade_plan_candidates(5000, 55, min_rr=1.5, max_rsi=75)
+    if error:
+        st.error(error)
+        st.info("The live intraday shortlist uses the latest valid exchange scan. No stale daily recommendations are shown.")
+        st.stop()
+
+    nse = daily[daily["exchange"].astype(str).str.upper().eq("NSE")].copy()
+    nse["score"] = pd.to_numeric(nse.get("score"), errors="coerce").fillna(0)
+    nse["volume_ratio"] = pd.to_numeric(nse["volume_ratio"], errors="coerce").fillna(0) if "volume_ratio" in nse.columns else 0.0
+    nse["price"] = pd.to_numeric(nse.get("price"), errors="coerce").fillna(0)
+    nse["intraday_priority"] = (
+        nse["score"]
+        + nse["volume_ratio"].clip(0, 5) * 3
+        + pd.to_numeric(nse["breakout20"] if "breakout20" in nse.columns else pd.Series(0, index=nse.index), errors="coerce").fillna(0) * 5
+        + pd.to_numeric(nse["trend_up"] if "trend_up" in nse.columns else pd.Series(0, index=nse.index), errors="coerce").fillna(0) * 5
+    )
+    nse = nse[nse["price"] > 0].drop_duplicates("symbol").copy()
+    if "company_name" not in nse.columns:
+        nse["company_name"] = nse["symbol"].astype(str)
+    nse["company_name"] = nse["company_name"].fillna("").astype(str).str.strip()
+    nse.loc[nse["company_name"].eq(""), "company_name"] = nse.loc[nse["company_name"].eq(""), "symbol"].astype(str)
+    company_names = dict(zip(nse["symbol"].astype(str), nse["company_name"].astype(str)))
+    nse = nse.sort_values(["intraday_priority", "score", "volume_ratio"], ascending=False).head(MAX_SYMBOLS)
+
     now = pd.Timestamp.now(tz=IST)
     market_open = now.weekday() < 5 and time(9, 15) <= now.time() < time(15, 30)
     left, right = st.columns([3, 1])
@@ -67,10 +75,6 @@ def render_live_suggestions():
     )
     st.caption("Live results auto-refresh every 60 seconds while this page is open.")
     st.caption(f"Current app time: {now.strftime('%d %b %Y, %H:%M:%S IST')} · Daily scan date: {progress.get('scan_date', 'unknown')} · Shortlisted strong NSE candidates: {len(nse)} / maximum {MAX_SYMBOLS}")
-    
-    refresh = st.button("↻ Refresh live intraday suggestions", type="primary", width="stretch")
-    if refresh:
-        cached_intraday.clear()
     
     if nse.empty:
         st.info("No NSE candidates are available from the latest valid scan.")
