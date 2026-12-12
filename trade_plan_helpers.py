@@ -1,5 +1,6 @@
 """Shared daily scanner candidate loader with conservative quality filters."""
 from datetime import datetime, date, timedelta
+import time
 from zoneinfo import ZoneInfo
 import pandas as pd
 from scanner_engine import load_progress
@@ -98,7 +99,7 @@ def _load_verified_checkpoint():
     compact = None
     try:
         compact_url = REMOTE_STATE_URL.replace("scanner_progress.json", "scanner_snapshot.json")
-        response = requests.get(compact_url, timeout=(5, 30))
+        response = requests.get(compact_url, headers={"Cache-Control": "no-cache", "Pragma": "no-cache"}, params={"refresh": str(time.time_ns())}, timeout=(5, 30))
         response.raise_for_status()
         remote = response.json()
         rows = remote.get("records") if isinstance(remote, dict) else None
