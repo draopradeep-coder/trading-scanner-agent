@@ -2,6 +2,9 @@ name: TraderPrp Background Full Scan
 
 on:
   workflow_dispatch:
+  schedule:
+    # Run after the NSE/BSE cash-market close, Monday to Friday (18:30 IST).
+    - cron: "0 13 * * 1-5"
   push:
     branches: [main]
     paths:
