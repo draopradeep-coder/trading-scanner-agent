@@ -4,6 +4,7 @@ from ui_theme import apply_theme
 from trade_management import update_trade_status
 from trade_monitor_store import load_saved_trades, save_trade_rows
 from trade_plan_helpers import load_trade_plan_candidates
+from scanner_engine import refresh_remote_progress_cache
 from datetime import date
 
 st.set_page_config(page_title="TraderPrp | Next Session Plan", page_icon="🗓️", layout="wide")
@@ -11,6 +12,10 @@ st.set_page_config(page_title="TraderPrp | Next Session Plan", page_icon="🗓�
 apply_theme()
 st.title("🗓️ Next Session Plan")
 st.caption(f"{date.today().isoformat()} · Indian NSE/BSE cash equities only · Research and paper-trading workflow")
+
+if st.button("↻ Refresh latest official scan", type="primary"):
+    refresh_remote_progress_cache()
+
 
 # Read the durable, verified scanner checkpoint (GitHub snapshot fallback),
 # not only Streamlit's temporary per-instance file. This prevents Cloud restarts
