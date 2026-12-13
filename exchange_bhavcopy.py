@@ -29,6 +29,8 @@ NSE_HEADERS = {
     "Accept": "application/zip,text/csv,*/*",
     "Referer": "https://www.nseindia.com/all-reports",
 }
+MIN_ARCHIVE_ROWS = {"NSE": 1000, "BSE": 1000}
+
 BSE_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/125 Safari/537.36",
     "Accept": "text/csv,*/*",
@@ -136,13 +138,26 @@ def _read_nse(payload: bytes) -> pd.DataFrame:
         raise ExchangeDataError("NSE returned a corrupt UDiFF ZIP.") from exc
 
 
+def _validate_archive_coverage(frame: pd.DataFrame, exchange: str, trade_date: date) -> pd.DataFrame:
+    """Reject tiny/truncated daily files that would falsely advance the market date."""
+    minimum = MIN_ARCHIVE_ROWS[exchange.upper()]
+    if len(frame) < minimum:
+        raise ExchangeDataError(
+            f"{exchange.upper()} archive coverage too small for {trade_date.isoformat()}: "
+            f"{len(frame)} normalized securities; at least {minimum} expected. "
+            "Treating this payload as incomplete, not as a valid trading session."
+        )
+    return frame
+
+
 def _download_day(session: requests.Session, exchange: str, trade_date: date) -> pd.DataFrame | None:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache_path = CACHE_DIR / f"{exchange}_{trade_date:%Y%m%d}.csv"
     if cache_path.exists():
         try:
             raw = pd.read_csv(cache_path, low_memory=False)
-            return normalize_exchange_bhavcopy(raw, exchange, trade_date)
+            normalized = normalize_exchange_bhavcopy(raw, exchange, trade_date)
+            return _validate_archive_coverage(normalized, exchange, trade_date)
         except Exception:
             cache_path.unlink(missing_ok=True)
 
@@ -170,7 +185,8 @@ def _download_day(session: requests.Session, exchange: str, trade_date: date) ->
             # Cache raw official rows, not normalized rows, so schema fixes can
             # be applied without redownloading the exchange archive.
             raw.to_csv(cache_path, index=False)
-            return normalize_exchange_bhavcopy(raw, exchange, trade_date)
+            normalized = normalize_exchange_bhavcopy(raw, exchange, trade_date)
+            return _validate_archive_coverage(normalized, exchange, trade_date)
         except (requests.RequestException, pd.errors.ParserError, ValueError, OSError, ExchangeDataError) as exc:
             last_error = exc
             if attempt == 0:

@@ -8,6 +8,7 @@ from exchange_bhavcopy import (
     bse_archive_url,
     nse_archive_url,
     normalize_exchange_bhavcopy,
+    _validate_archive_coverage,
 )
 
 
@@ -71,3 +72,17 @@ def test_normalizer_rejects_archive_payload_for_wrong_trade_date():
     }])
     with pytest.raises(ExchangeDataError, match="archive date mismatch"):
         normalize_exchange_bhavcopy(raw, "NSE", date(2026, 12, 11))
+
+
+def test_archive_coverage_rejects_tiny_payload_even_when_date_matches():
+    one_row = pd.DataFrame([{"Symbol": "RELIANCE"}])
+    with pytest.raises(ExchangeDataError, match="archive coverage too small"):
+        _validate_archive_coverage(one_row, "NSE", date(2026, 12, 11))
+
+
+def test_archive_coverage_accepts_expected_exchange_sized_payload(monkeypatch):
+    import exchange_bhavcopy
+
+    monkeypatch.setitem(exchange_bhavcopy.MIN_ARCHIVE_ROWS, "NSE", 2)
+    two_rows = pd.DataFrame([{"Symbol": "A"}, {"Symbol": "B"}])
+    assert len(_validate_archive_coverage(two_rows, "NSE", date(2026, 12, 11))) == 2

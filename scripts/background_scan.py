@@ -12,7 +12,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from universe import load_full_universe
-from scanner_engine import scan_batch, load_progress, _saved_data_date
+from scanner_engine import scan_batch, load_progress, _saved_data_date, _get_official_market_history
+import pandas as pd
 
 BATCH_SIZE = 1000
 WORKERS = 4
@@ -119,6 +120,32 @@ def main():
     print(f"Loaded {len(universe)} NSE/BSE symbols", flush=True)
     for warning in warnings:
         print(f"Universe note: {warning}", flush=True)
+
+    # Log exchange-wide coverage before scanning. This makes a tiny/truncated
+    # latest-day payload visible instead of letting one security advance the
+    # shared market date for the entire 7,000+ symbol universe.
+    market_history = _get_official_market_history()
+    for exchange in ("NSE", "BSE"):
+        exchange_frames = [
+            frame for key, frame in market_history.items()
+            if key.partition(":")[0].upper() == exchange and isinstance(frame, pd.DataFrame) and not frame.empty
+        ]
+        if not exchange_frames:
+            print(f"Official history {exchange}: no usable security histories", flush=True)
+            continue
+        dates = pd.concat([pd.to_datetime(frame["Date"], errors="coerce") for frame in exchange_frames]).dropna()
+        latest = dates.max().date()
+        latest_securities = sum(
+            pd.to_datetime(frame["Date"], errors="coerce").max().date() == latest
+            for frame in exchange_frames
+        )
+        print(
+            f"Official history {exchange}: securities={len(exchange_frames)}, "
+            f"rows={sum(len(frame) for frame in exchange_frames)}, "
+            f"sessions={dates.dt.date.nunique()}, latest={latest.isoformat()}, "
+            f"securities_on_latest_session={latest_securities}",
+            flush=True,
+        )
 
     # Resume unfinished symbols, checkpointing each batch to the repository.
     while True:
