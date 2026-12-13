@@ -131,8 +131,30 @@ def build_app_snapshot(progress):
     failed_count = len(failures)
     complete = pending == 0 and done >= total
     scan_date, updated = str(progress.get("scan_date", "")), str(progress.get("updated", ""))
-    intraday = [r for r in analysed if r["Score"] >= 55 and (r["Breakout"] or r["Volume ratio"] >= 1.25)][:100]
-    swing = [r for r in analysed if r["Score"] >= 55][:150]
+    # Keep the trade-plan tables selective: a broad technical score alone is
+    # not enough to qualify a stock for a trade idea.
+    severe_warnings = (
+        "ATR fallback used", "Price extended >8% above SMA20",
+        "Price more than 2 ATR above SMA20", "RSI overbought",
+        "Stop distance exceeds 8% of entry",
+    )
+    def clean_risk(row):
+        return not any(
+            any(str(warning).startswith(prefix) for prefix in severe_warnings)
+            for warning in (row.get("Risks") or "").split("; ")
+        )
+
+    intraday = [
+        r for r in analysed
+        if r["Score"] >= 70 and r["Breakout"] and r["Trend"] == "UP"
+        and r["Volume ratio"] >= 1.5 and 50 <= r["RSI"] <= 70
+        and clean_risk(r)
+    ][:10]
+    swing = [
+        r for r in analysed
+        if r["Score"] >= 70 and r["Trend"] == "UP"
+        and 45 <= r["RSI"] <= 70 and clean_risk(r)
+    ][:10]
     return {
         "scan_date": scan_date, "source": SOURCE, "data_type": "official_eod",
         "last_updated": updated, "scan_status": "complete" if complete else "partial",
