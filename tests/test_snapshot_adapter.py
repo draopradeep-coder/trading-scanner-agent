@@ -160,3 +160,20 @@ def test_snapshot_excludes_old_per_stock_rows_from_recommendations():
     assert "STALE" not in [row["Symbol"] for row in snap["recommendations"]]
     assert "STALE" not in [row["Symbol"] for row in snap["intraday"]]
     assert "STALE" not in [row["Symbol"] for row in snap["swing"]]
+
+
+
+def test_ranking_prefers_new_setup_over_unchanged_equal_score_repeat():
+    data = _checkpoint()
+    new_result = dict(data["records"]["NSE:AAA"]["result"])
+    new_result["symbol"] = "NEW"
+    new_result["company_name"] = "New Company Limited"
+    data["records"]["NSE:NEW"] = {"status": "analyzed", "result": new_result}
+    data["universe_total"] = 4
+    data["previous_session"] = {
+        "scan_date": "2026-12-03",
+        "candidates": [{"exchange": "NSE", "symbol": "AAA", "score": 86}],
+    }
+    snap = build_app_snapshot(data)
+    assert snap["recommendations"][0]["Symbol"] == "NEW"
+    assert next(r for r in snap["recommendations"] if r["Symbol"] == "AAA")["Selection"] == "RETAINED"
