@@ -114,7 +114,23 @@ def build_app_snapshot(progress):
             "Risks": "; ".join(str(x) for x in warnings) or "Daily-bar reference; wait for live confirmation",
             "Data time": result.get("data_date", progress.get("scan_date", "")),
         })
-    analysed.sort(key=lambda r: (r["Score"], r["Breakout"], r["Volume ratio"]), reverse=True)
+    # Prefer a genuinely new or improving setup over an unchanged repeat
+    # when quality is otherwise close. This is a small tie-break penalty, not
+    # forced rotation: a materially stronger retained setup can still rank first.
+    def ranking_key(row):
+        unchanged_repeat_penalty = (
+            3 if row["Selection"] == "RETAINED"
+            and (row["Score change"] is None or row["Score change"] <= 0)
+            else 0
+        )
+        return (
+            row["Score"] - unchanged_repeat_penalty,
+            row["Breakout"],
+            row["Volume ratio"],
+            row["Score change"] if row["Score change"] is not None else 0,
+        )
+
+    analysed.sort(key=ranking_key, reverse=True)
     # Breadth is computed from all successfully analysed stocks, not only candidates.
     changes = [r["Change %"] for r in analysed if r.get("Change %") is not None]
     advancing = sum(value > 0 for value in changes)
