@@ -49,6 +49,32 @@ def test_adapter_never_labels_eod_as_live():
     assert build_app_snapshot(_checkpoint())["data_type"] == "official_eod"
 
 
+def test_trade_plans_use_strict_quality_filters_and_limit_ten():
+    data = _checkpoint()
+    for i in range(12):
+        data["records"][f"NSE:GOOD{i:02d}"] = {
+            "status": "analyzed",
+            "result": {
+                "symbol": f"GOOD{i:02d}", "exchange": "NSE",
+                "company_name": f"Good Company {i}", "price": 100,
+                "previous_close": 99, "change_pct": 1.01, "entry": 100,
+                "stop_loss": 95, "target1": 105, "target2": 110,
+                "target3": 115, "score": 86, "rsi14": 60,
+                "atr14": 3, "volume_ratio": 1.8, "breakout20": True,
+                "trend_up": True, "data_date": "2026-12-04",
+                "quality_warnings": [],
+            },
+        }
+    snap = build_app_snapshot(data)
+    assert len(snap["intraday"]) == 10
+    assert len(snap["swing"]) == 10
+    assert all(row["Score"] >= 70 for row in snap["intraday"] + snap["swing"])
+    assert all(row["Breakout"] and row["Volume ratio"] >= 1.5
+               for row in snap["intraday"])
+    assert all(row["Trend"] == "UP" for row in snap["swing"])
+    assert "CCC" not in [row["Symbol"] for row in snap["intraday"] + snap["swing"]]
+
+
 def test_adapter_marks_new_and_retained_candidates_against_prior_session():
     data = _checkpoint()
     data["previous_session"] = {
@@ -134,3 +160,20 @@ def test_snapshot_excludes_old_per_stock_rows_from_recommendations():
     assert "STALE" not in [row["Symbol"] for row in snap["recommendations"]]
     assert "STALE" not in [row["Symbol"] for row in snap["intraday"]]
     assert "STALE" not in [row["Symbol"] for row in snap["swing"]]
+
+
+
+def test_ranking_prefers_new_setup_over_unchanged_equal_score_repeat():
+    data = _checkpoint()
+    new_result = dict(data["records"]["NSE:AAA"]["result"])
+    new_result["symbol"] = "NEW"
+    new_result["company_name"] = "New Company Limited"
+    data["records"]["NSE:NEW"] = {"status": "analyzed", "result": new_result}
+    data["universe_total"] = 4
+    data["previous_session"] = {
+        "scan_date": "2026-12-03",
+        "candidates": [{"exchange": "NSE", "symbol": "AAA", "score": 86}],
+    }
+    snap = build_app_snapshot(data)
+    assert snap["recommendations"][0]["Symbol"] == "NEW"
+    assert next(r for r in snap["recommendations"] if r["Symbol"] == "AAA")["Selection"] == "RETAINED"

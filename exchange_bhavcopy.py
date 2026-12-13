@@ -92,6 +92,16 @@ def normalize_exchange_bhavcopy(raw: pd.DataFrame, exchange: str, trade_date: da
         whole_codes = numeric_codes.notna() & (numeric_codes % 1 == 0)
         out.loc[whole_codes, "Symbol"] = numeric_codes.loc[whole_codes].astype("int64").astype(str)
     out["Date"] = pd.to_datetime(raw[date_col], errors="coerce")
+    # A successful HTTP 200 is not proof that the requested archive was served.
+    # NSE/BSE/CDN caches have occasionally returned an older day's payload for
+    # a newer date-specific URL. Reject it rather than relabel stale prices.
+    observed_dates = set(out["Date"].dropna().dt.date)
+    if observed_dates != {trade_date}:
+        observed = ", ".join(sorted(day.isoformat() for day in observed_dates)) or "no valid dates"
+        raise ExchangeDataError(
+            f"{exchange} archive date mismatch: requested {trade_date.isoformat()}, "
+            f"received {observed}"
+        )
     out["Series"] = raw[series_col].astype(str).str.strip().str.upper() if series_col is not None else ""
     for name, column in fields.items():
         out[name] = pd.to_numeric(raw[column], errors="coerce")

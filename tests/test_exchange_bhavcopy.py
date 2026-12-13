@@ -55,3 +55,19 @@ def test_bse_udiff_uses_financial_instrument_id_for_scrip_code():
 def test_normalizer_rejects_unrecognized_official_schema():
     with pytest.raises(ExchangeDataError, match="missing required fields"):
         normalize_exchange_bhavcopy(pd.DataFrame([{"symbol": "X"}]), "NSE", date(2026, 12, 3))
+
+
+
+def test_normalizer_rejects_archive_payload_for_wrong_trade_date():
+    raw = pd.DataFrame([{
+        "TradDt": "2026-12-04",
+        "TckrSymb": "RELIANCE",
+        "SctySrs": "EQ",
+        "OpnPric": "1500",
+        "HghPric": "1520",
+        "LwPric": "1490",
+        "ClsPric": "1510",
+        "TtlTradgVol": "123456",
+    }])
+    with pytest.raises(ExchangeDataError, match="archive date mismatch"):
+        normalize_exchange_bhavcopy(raw, "NSE", date(2026, 12, 11))

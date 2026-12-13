@@ -114,7 +114,23 @@ def build_app_snapshot(progress):
             "Risks": "; ".join(str(x) for x in warnings) or "Daily-bar reference; wait for live confirmation",
             "Data time": result.get("data_date", progress.get("scan_date", "")),
         })
-    analysed.sort(key=lambda r: (r["Score"], r["Breakout"], r["Volume ratio"]), reverse=True)
+    # Prefer a genuinely new or improving setup over an unchanged repeat
+    # when quality is otherwise close. This is a small tie-break penalty, not
+    # forced rotation: a materially stronger retained setup can still rank first.
+    def ranking_key(row):
+        unchanged_repeat_penalty = (
+            3 if row["Selection"] == "RETAINED"
+            and (row["Score change"] is None or row["Score change"] <= 0)
+            else 0
+        )
+        return (
+            row["Score"] - unchanged_repeat_penalty,
+            row["Breakout"],
+            row["Volume ratio"],
+            row["Score change"] if row["Score change"] is not None else 0,
+        )
+
+    analysed.sort(key=ranking_key, reverse=True)
     # Breadth is computed from all successfully analysed stocks, not only candidates.
     changes = [r["Change %"] for r in analysed if r.get("Change %") is not None]
     advancing = sum(value > 0 for value in changes)
@@ -131,8 +147,30 @@ def build_app_snapshot(progress):
     failed_count = len(failures)
     complete = pending == 0 and done >= total
     scan_date, updated = str(progress.get("scan_date", "")), str(progress.get("updated", ""))
-    intraday = [r for r in analysed if r["Score"] >= 55 and (r["Breakout"] or r["Volume ratio"] >= 1.25)][:100]
-    swing = [r for r in analysed if r["Score"] >= 55][:150]
+    # Keep the trade-plan tables selective: a broad technical score alone is
+    # not enough to qualify a stock for a trade idea.
+    severe_warnings = (
+        "ATR fallback used", "Price extended >8% above SMA20",
+        "Price more than 2 ATR above SMA20", "RSI overbought",
+        "Stop distance exceeds 8% of entry",
+    )
+    def clean_risk(row):
+        return not any(
+            any(str(warning).startswith(prefix) for prefix in severe_warnings)
+            for warning in (row.get("Risks") or "").split("; ")
+        )
+
+    intraday = [
+        r for r in analysed
+        if r["Score"] >= 70 and r["Breakout"] and r["Trend"] == "UP"
+        and r["Volume ratio"] >= 1.5 and 50 <= r["RSI"] <= 70
+        and clean_risk(r)
+    ][:10]
+    swing = [
+        r for r in analysed
+        if r["Score"] >= 70 and r["Trend"] == "UP"
+        and 45 <= r["RSI"] <= 70 and clean_risk(r)
+    ][:10]
     return {
         "scan_date": scan_date, "source": SOURCE, "data_type": "official_eod",
         "last_updated": updated, "scan_status": "complete" if complete else "partial",
