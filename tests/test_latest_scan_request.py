@@ -5,7 +5,6 @@ import latest_scan_request
 
 def test_manual_scan_requires_github_token(monkeypatch):
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-    monkeypatch.setattr(latest_scan_request.st, "secrets", {}, raising=False)
     ok, message = latest_scan_request.request_latest_scan()
     assert not ok
     assert "GITHUB_TOKEN" in message
