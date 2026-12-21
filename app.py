@@ -699,10 +699,24 @@ def begin(title, sub=""):
     st.title(title)
     if sub:
         st.caption(sub)
-    if st.button("↻ Refresh scanner data", key="refresh_scanner_" + re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")):
-        refresh_scanner_checkpoint()
-        st.rerun()
-    st.caption("Checks the latest published official NSE+BSE scan. This does not start a new scan.")
+    action_cols = st.columns([1, 1])
+    with action_cols[0]:
+        if st.button("↻ Refresh scanner data", key="refresh_scanner_" + re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")):
+            refresh_scanner_checkpoint()
+            st.rerun()
+    with action_cols[1]:
+        if st.button("⚡ Get Latest Suggestions", type="primary", key="get_latest_suggestions_" + re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")):
+            try:
+                from latest_scan_request import request_latest_scan
+                queued, message = request_latest_scan()
+            except Exception as exc:
+                queued, message = False, f"Could not request a fresh scan: {exc}"
+            if queued:
+                st.success(message)
+                st.link_button("View scan progress in GitHub Actions", "https://github.com/draopradeep-coder/trading-scanner-agent/actions/workflows/background-scan.yml")
+            else:
+                st.error(message)
+    st.caption("Get Latest Suggestions starts a new official NSE+BSE scan. Refresh scanner data only checks the latest published checkpoint.")
     snap = load_snapshot()
     if not isinstance(snap, dict) or snap.get("source") != "NSE+BSE official UDiFF bhavcopy" or snap.get("data_type") != "official_eod":
         st.markdown(f'<div class="tp-bar">{chip("UNVERIFIED / NO DATA")}<span>No verified official NSE+BSE checkpoint is available. '
