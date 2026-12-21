@@ -40,4 +40,4 @@ def test_manual_scan_cooldown_prevents_duplicate_dispatch(monkeypatch):
     monkeypatch.setattr(latest_scan_request.requests, "post", unexpected_post)
     ok, message = latest_scan_request.request_latest_scan()
     assert not ok
-    assert "already been requested" in message
+    assert "already requested" in message
