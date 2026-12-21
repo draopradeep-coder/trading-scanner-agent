@@ -2,3 +2,4 @@ streamlit
 pandas
 openpyxl
 mcp>=2.0,<3
+requests>=2.31,<3
