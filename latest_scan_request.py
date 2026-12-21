@@ -67,7 +67,7 @@ def request_latest_scan() -> tuple[bool, str]:
     remaining = int(COOLDOWN_SECONDS - (now - previous))
     if remaining > 0:
         return False, (
-            f"A scan request was already accepted in this session. Wait "
+            f"A scan was already requested in this session. Wait "
             f"{remaining // 60 + 1} minute(s), then check the workflow page: "
             f"{ACTIONS_RUNS_URL}"
         )
@@ -95,7 +95,7 @@ def request_latest_scan() -> tuple[bool, str]:
     if response.status_code == 204:
         st.session_state["latest_scan_dispatch_at"] = now
         return True, (
-            "Fresh NSE+BSE scan request accepted by GitHub Actions. Existing picks "
+            "Scan queued: fresh NSE+BSE scan request accepted by GitHub Actions. Existing picks "
             "will remain dated to their current checkpoint until the new scan "
             "publishes a verified result. Track the run below."
         )
