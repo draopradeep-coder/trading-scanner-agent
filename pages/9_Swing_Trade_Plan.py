@@ -2,6 +2,7 @@ import streamlit as st
 from ui_theme import apply_theme
 from trade_plan_helpers import load_trade_plan_candidates
 from scanner_engine import refresh_remote_progress_cache
+from latest_scan_request import request_latest_scan
 from trade_management import update_trade_status
 from trade_monitor_store import load_saved_trades, save_trade_rows
 
@@ -10,8 +11,17 @@ apply_theme()
 st.title("📈 Swing Trade Plan")
 st.caption("Top 10 swing setups from the latest verified NSE/BSE official daily scan.")
 
-if st.button("↻ Refresh latest official scan", type="primary"):
+action_col, reload_col = st.columns(2)
+if action_col.button("⚡ Get Latest Suggestions", type="primary", width="stretch"):
+    ok, message = request_latest_scan()
+    if ok:
+        st.session_state["latest_scan_request_time"] = __import__("datetime").datetime.now().strftime("%d %b %Y, %H:%M:%S")
+        st.success(message)
+    else:
+        st.error(message)
+if reload_col.button("↻ Reload Published Suggestions", width="stretch"):
     refresh_remote_progress_cache()
+    st.rerun()
 
 progress, df, error = load_trade_plan_candidates(10, 40)
 if error:
