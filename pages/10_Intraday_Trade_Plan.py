@@ -9,6 +9,7 @@ from public_intraday_feed import fetch_intraday_bars
 from live_intraday_strategy import evaluate_live_setup
 from trade_plan_helpers import load_trade_plan_candidates
 from scanner_engine import refresh_remote_progress_cache
+from latest_scan_request import request_latest_scan
 from trade_management import update_trade_status
 from trade_monitor_store import load_saved_trades, save_trade_rows
 
@@ -31,10 +32,18 @@ def cached_intraday(symbol):
 
 @st.fragment(run_every="60s")
 def render_live_suggestions():
-    refresh = st.button("↻ Refresh live intraday suggestions", type="primary", width="stretch")
-    if refresh:
+    action_col, reload_col = st.columns(2)
+    if action_col.button("⚡ Get Latest Suggestions", type="primary", width="stretch"):
+        ok, message = request_latest_scan()
+        if ok:
+            st.session_state["latest_scan_request_time"] = pd.Timestamp.now(tz=IST).strftime("%d %b %Y, %H:%M:%S IST")
+            st.success(message)
+        else:
+            st.error(message)
+    if reload_col.button("↻ Reload Published Suggestions", width="stretch"):
         refresh_remote_progress_cache()
         cached_intraday.clear()
+        st.rerun()
 
     # Reload the daily shortlist inside the fragment. The fragment reruns every
     # minute, so a newly published official scan is reflected without a full-page
