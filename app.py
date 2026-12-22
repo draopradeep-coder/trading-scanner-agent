@@ -1094,7 +1094,7 @@ def intraday():
     if budget_label:
         st.caption(f"{budget_label} · showing {len(rows)} of {len(filtered_rows)} matching intraday setups (maximum 10). Price means latest official daily close.")
     else:
-        st.caption(f"All budgets · showing the top {len(rows)} of {len(qualified_rows)} swing setups (maximum 10). Price means latest official daily close.")
+        st.caption(f"All budgets · showing the top {len(rows)} of {len(qualified_rows)} intraday setups (maximum 10). Price means latest official daily close.")
     prior = (snap or {}).get("previous_session", {}) or {}
     if prior.get("scan_date"):
         st.caption(f"Compared with {prior['scan_date']}: Selection is NEW if the stock was not among the previous session's qualifying candidates, or RETAINED if it still qualifies. These labels do not force stock rotation.")
@@ -1132,7 +1132,7 @@ def swing():
     if budget_label:
         st.caption(f"{budget_label} · showing {len(rows)} of {len(filtered_rows)} matching swing setups (maximum 10). Price means latest official daily close.")
     else:
-        st.caption(f"All budgets · showing the top {len(rows)} of {len(qualified_rows)} intraday setups (maximum 10). Price means latest official daily close.")
+        st.caption(f"All budgets · showing the top {len(rows)} of {len(qualified_rows)} swing setups (maximum 10). Price means latest official daily close.")
     prior = (snap or {}).get("previous_session", {}) or {}
     if prior.get("scan_date"):
         st.caption(f"Compared with {prior['scan_date']}: Selection is NEW or RETAINED based on the previous session's qualifying candidates. Scores are recalculated from the latest official daily data.")
