@@ -165,12 +165,12 @@ def build_app_snapshot(progress):
         if r["Score"] >= 70 and r["Breakout"] and r["Trend"] == "UP"
         and r["Volume ratio"] >= 1.5 and 50 <= r["RSI"] <= 70
         and clean_risk(r)
-    ][:10]
+    ]
     swing = [
         r for r in analysed
         if r["Score"] >= 70 and r["Trend"] == "UP"
         and 45 <= r["RSI"] <= 70 and clean_risk(r)
-    ][:10]
+    ]
     return {
         "scan_date": scan_date, "source": SOURCE, "data_type": "official_eod",
         "last_updated": updated, "scan_status": "complete" if complete else "partial",
