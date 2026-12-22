@@ -794,6 +794,35 @@ def _top_trade_candidates(rows, limit=10):
     return [item[3] for item in ranked[:max(1, int(limit))]]
 
 
+
+def _budget_filter_buttons(rows, key_prefix):
+    """Render cumulative price-cap buttons and filter by latest official daily close."""
+    options = (("Under ₹500", 500.0, "max"), ("Under ₹1,000", 1000.0, "max"), ("Under ₹2,000", 2000.0, "max"), ("Above ₹2,000", 2000.0, "min"))
+    state_key = f"{key_prefix}_budget_filter"
+    selected = st.session_state.get(state_key)
+    columns = st.columns(4)
+    for column, (label, threshold, mode) in zip(columns, options):
+        with column:
+            if st.button(label, key=f"{key_prefix}_budget_{mode}_{int(threshold)}", type="primary" if selected == label else "secondary", use_container_width=True):
+                st.session_state[state_key] = None if selected == label else label
+                selected = st.session_state[state_key]
+    if not selected:
+        return list(rows or []), None
+    selected_option = next((item for item in options if item[0] == selected), None)
+    if selected_option is None:
+        st.session_state[state_key] = None
+        return list(rows or []), None
+    label, threshold, mode = selected_option
+    filtered = []
+    for row in rows or []:
+        try:
+            price = float(str(row.get("Price", row.get("Current price", ""))).replace(",", "").replace("₹", "").strip())
+        except (TypeError, ValueError):
+            continue
+        if (mode == "max" and price < threshold) or (mode == "min" and price > threshold):
+            filtered.append(row)
+    return filtered, label
+
 def _company_first_frame(rows, snap=None):
     """Resolve legacy numeric BSE codes from the snapshot and show names first."""
     frame = pd.DataFrame(rows).copy()
@@ -1058,9 +1087,14 @@ def intraday():
                           chip("TARGET HIT", "up"), chip("STOP-LOSS HIT", "dn"), chip("SETUP INVALIDATED", "dn"),
                           chip("AVOID", "dn")]), unsafe_allow_html=True)
     st.caption("Confirmation needs live price, VWAP, opening range, volume and market direction.")
-    all_rows = (snap or {}).get("intraday", [])
-    rows = _top_trade_candidates(all_rows, 10)
-    st.caption(f"Showing the top {len(rows)} of {len(all_rows)} intraday setups · ranked by rating, score and risk/reward. Only complete, correctly priced setups are included.")
+    all_rows = (snap or {}).get("intraday_budget_pool", (snap or {}).get("intraday", []))
+    qualified_rows = _top_trade_candidates(all_rows, max(len(all_rows), 1))
+    filtered_rows, budget_label = _budget_filter_buttons(qualified_rows, "intraday")
+    rows = filtered_rows[:10]
+    if budget_label:
+        st.caption(f"{budget_label} · showing {len(rows)} of {len(filtered_rows)} matching intraday setups (maximum 10). Price means latest official daily close.")
+    else:
+        st.caption(f"All budgets · showing the top {len(rows)} of {len(qualified_rows)} intraday setups (maximum 10). Price means latest official daily close.")
     prior = (snap or {}).get("previous_session", {}) or {}
     if prior.get("scan_date"):
         st.caption(f"Compared with {prior['scan_date']}: Selection is NEW if the stock was not among the previous session's qualifying candidates, or RETAINED if it still qualifies. These labels do not force stock rotation.")
@@ -1091,9 +1125,14 @@ def swing():
     snap = begin("Swing plan", "Ranked multi-day setups from official end-of-day data")
     if not gate(snap, "Swing picks"):
         return
-    all_rows = (snap or {}).get("swing", [])
-    rows = _top_trade_candidates(all_rows, 10)
-    st.caption(f"Showing the top {len(rows)} of {len(all_rows)} swing setups · ranked by rating, score and risk/reward. Only complete, correctly priced setups are included.")
+    all_rows = (snap or {}).get("swing_budget_pool", (snap or {}).get("swing", []))
+    qualified_rows = _top_trade_candidates(all_rows, max(len(all_rows), 1))
+    filtered_rows, budget_label = _budget_filter_buttons(qualified_rows, "swing")
+    rows = filtered_rows[:10]
+    if budget_label:
+        st.caption(f"{budget_label} · showing {len(rows)} of {len(filtered_rows)} matching swing setups (maximum 10). Price means latest official daily close.")
+    else:
+        st.caption(f"All budgets · showing the top {len(rows)} of {len(qualified_rows)} swing setups (maximum 10). Price means latest official daily close.")
     prior = (snap or {}).get("previous_session", {}) or {}
     if prior.get("scan_date"):
         st.caption(f"Compared with {prior['scan_date']}: Selection is NEW or RETAINED based on the previous session's qualifying candidates. Scores are recalculated from the latest official daily data.")

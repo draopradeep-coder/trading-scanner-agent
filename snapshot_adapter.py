@@ -165,19 +165,21 @@ def build_app_snapshot(progress):
         if r["Score"] >= 70 and r["Breakout"] and r["Trend"] == "UP"
         and r["Volume ratio"] >= 1.5 and 50 <= r["RSI"] <= 70
         and clean_risk(r)
-    ][:10]
+    ]
     swing = [
         r for r in analysed
         if r["Score"] >= 70 and r["Trend"] == "UP"
         and 45 <= r["RSI"] <= 70 and clean_risk(r)
-    ][:10]
+    ]
     return {
         "scan_date": scan_date, "source": SOURCE, "data_type": "official_eod",
         "last_updated": updated, "scan_status": "complete" if complete else "partial",
         "coverage": {"Universe": total, "NSE stocks": exchange_counts["NSE"],
                      "BSE stocks": exchange_counts["BSE"], "Analysed": analysed_count,
                      "Failed": failed_count, "Pending": pending},
-        "intraday": intraday, "swing": swing, "recommendations": analysed[:500],
+        "intraday": intraday[:10], "swing": swing[:10],
+        "intraday_budget_pool": intraday, "swing_budget_pool": swing,
+        "recommendations": analysed[:500],
         "previous_session": {"scan_date": previous.get("scan_date") if isinstance(previous, dict) else None,
                              "candidate_count": len(previous_candidates)},
         "universe": universe_rows, "failures": failures,
