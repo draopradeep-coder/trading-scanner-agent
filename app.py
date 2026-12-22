@@ -1087,7 +1087,7 @@ def intraday():
                           chip("TARGET HIT", "up"), chip("STOP-LOSS HIT", "dn"), chip("SETUP INVALIDATED", "dn"),
                           chip("AVOID", "dn")]), unsafe_allow_html=True)
     st.caption("Confirmation needs live price, VWAP, opening range, volume and market direction.")
-    all_rows = (snap or {}).get("intraday", [])
+    all_rows = (snap or {}).get("intraday_budget_pool", (snap or {}).get("intraday", []))
     qualified_rows = _top_trade_candidates(all_rows, max(len(all_rows), 1))
     filtered_rows, budget_label = _budget_filter_buttons(qualified_rows, "intraday")
     rows = filtered_rows[:10]
@@ -1125,7 +1125,7 @@ def swing():
     snap = begin("Swing plan", "Ranked multi-day setups from official end-of-day data")
     if not gate(snap, "Swing picks"):
         return
-    all_rows = (snap or {}).get("swing", [])
+    all_rows = (snap or {}).get("swing_budget_pool", (snap or {}).get("swing", []))
     qualified_rows = _top_trade_candidates(all_rows, max(len(all_rows), 1))
     filtered_rows, budget_label = _budget_filter_buttons(qualified_rows, "swing")
     rows = filtered_rows[:10]
