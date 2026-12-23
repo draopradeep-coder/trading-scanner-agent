@@ -4,6 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val apiBaseUrl = providers.gradleProperty("TRADERPRP_API_BASE_URL").orNull ?: ""
+val escapedApiBaseUrl = apiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
     namespace = "com.traderprp.app"
     compileSdk = 35
@@ -14,11 +17,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField(
-            "String",
-            "API_BASE_URL",
-            "\"\u0024{providers.gradleProperty(\"TRADERPRP_API_BASE_URL\").orNull ?: \"\"}\""
-        )
+        buildConfigField("String", "API_BASE_URL", "\"$escapedApiBaseUrl\"")
     }
 
     buildFeatures {
