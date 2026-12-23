@@ -35,6 +35,7 @@ def test_health():
 
 def test_snapshot_uses_verified_official_source(monkeypatch):
     monkeypatch.setattr(main, "load_official_snapshot", sample_snapshot)
+    monkeypatch.setattr(main, "_is_latest_session", lambda scan_date: True)
     response = TestClient(main.app).get("/v1/snapshot")
     assert response.status_code == 200
     body = response.json()
@@ -57,3 +58,12 @@ def test_missing_snapshot_fails_closed(monkeypatch):
     response = TestClient(main.app).get("/v1/snapshot")
     assert response.status_code == 503
     assert response.json()["detail"]["code"] == "SNAPSHOT_UNAVAILABLE"
+
+
+
+def test_stale_scan_fails_closed(monkeypatch):
+    monkeypatch.setattr(main, "load_official_snapshot", sample_snapshot)
+    monkeypatch.setattr(main, "_is_latest_session", lambda scan_date: False)
+    response = TestClient(main.app).get("/v1/snapshot")
+    assert response.status_code == 503
+    assert response.json()["detail"]["code"] == "STALE_SCAN"
