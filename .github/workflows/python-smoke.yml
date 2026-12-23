@@ -106,6 +106,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install --upgrade pip
       - run: pip install -r requirements.txt pytest
+      - name: Install mobile API test dependencies
+        run: pip install -r api/requirements.txt
       - run: python -m compileall -q .
       - run: PYTHONPATH=. pytest -q
       - name: Smoke-test the Streamlit multipage entry point
