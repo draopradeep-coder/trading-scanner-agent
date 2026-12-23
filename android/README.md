@@ -1,0 +1,23 @@
+# TraderPrp Android app
+
+Native Android client foundation for TraderPrp. This project is intentionally separate from the Streamlit dashboard and is developed on `feature/native-android-app`.
+
+## Architecture
+
+- Android: Kotlin + Jetpack Compose, Material 3, single-activity app.
+- Backend: a separately hosted, authenticated HTTPS API. The Android app must not scrape Streamlit HTML or contain GitHub tokens/secrets.
+- Existing scanner: remains the source of NSE/BSE official UDiFF end-of-day research data.
+- Data contract: read-only snapshot endpoints first; authenticated user-specific watchlists and paper-trade actions later.
+- PWA: optional short-term installable shell; it is not a substitute for the native app.
+
+## Current status
+
+This commit is the native app scaffold and API contract only. It is not yet a working market-data client and must not be used for trading decisions. Backend hosting, API authentication, live integration tests, signing, and device installation are still required.
+
+## Build
+
+Open the `android/` directory in Android Studio (Hedgehog or newer) with JDK 17 and Android SDK 35 installed. Set the Gradle project property `TRADERPRP_API_BASE_URL` to the HTTPS base URL of the deployed API, ending in a slash. The API must implement the contract in `API_CONTRACT.md`.
+
+## Safety and data freshness
+
+Scanner recommendations are based on official daily exchange bhavcopy data, not a live tick feed. The app must visibly display the source, scan date, and last-updated timestamp. It must never present EOD levels as live entry triggers.
