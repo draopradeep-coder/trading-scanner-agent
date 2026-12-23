@@ -29,7 +29,7 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Build debug APK
-        run: gradle -p android assembleDebug
+        run: gradle -p android -PTRADERPRP_API_BASE_URL=https://traderprp-api.onrender.com/ assembleDebug
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
