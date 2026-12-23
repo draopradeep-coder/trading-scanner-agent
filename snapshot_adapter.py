@@ -208,7 +208,7 @@ def build_app_snapshot(progress):
     developing_source = [
         r for r in analysed
         if r["Score"] >= 55 and r["Trend"] == "UP"
-        and r["Volume ratio"] >= 0.8 and 45 <= r["RSI"] <= 70
+        and r["Volume ratio"] >= 1.0 and 45 <= r["RSI"] <= 70
         and clean_risk(r)
         and (r["Exchange"], r["Symbol"]) not in approved_keys
     ]
