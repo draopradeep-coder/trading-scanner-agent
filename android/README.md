@@ -5,7 +5,7 @@ Native Android client foundation for TraderPrp. This project is intentionally se
 ## Architecture
 
 - Android: Kotlin + Jetpack Compose, Material 3, single-activity app.
-- Backend: a separately hosted, authenticated HTTPS API. The Android app must not scrape Streamlit HTML or contain GitHub tokens/secrets.
+- Backend: a separately hosted HTTPS API. The current API is read-only and does not yet implement user authentication; do not add private user data or write actions until authentication is added. The Android app must not scrape Streamlit HTML or contain GitHub tokens/secrets.
 - Existing scanner: remains the source of NSE/BSE official UDiFF end-of-day research data.
 - Data contract: read-only snapshot endpoints first; authenticated user-specific watchlists and paper-trade actions later.
 - PWA: optional short-term installable shell; it is not a substitute for the native app.
