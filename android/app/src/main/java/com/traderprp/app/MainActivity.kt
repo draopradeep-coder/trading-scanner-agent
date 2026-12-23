@@ -286,8 +286,8 @@ private suspend fun fetchRecommendations(base: String, kind: String, budget: Str
 private fun getJson(base: String, path: String): JSONObject {
     val connection = (URL(base.trimEnd('/') + "/" + path).openConnection() as HttpURLConnection)
     connection.requestMethod = "GET"
-    connection.connectTimeout = 10000
-    connection.readTimeout = 15000
+    connection.connectTimeout = 60000
+    connection.readTimeout = 60000
     connection.setRequestProperty("Accept", "application/json")
     try {
         val status = connection.responseCode
