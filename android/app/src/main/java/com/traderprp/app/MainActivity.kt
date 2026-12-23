@@ -127,12 +127,12 @@ private fun TraderPrpHome(
             loading = true
             error = null
             try {
-                if (meta == null) {
-                    val result = loadSnapshot()
-                    meta = result.first
-                    rows = result.second
+                val result = loadSnapshot()
+                meta = result.first
+                rows = if (kind == "intraday" && budget == null) {
+                    result.second
                 } else {
-                    rows = loadRecommendations(kind, budget)
+                    loadRecommendations(kind, budget)
                 }
             } catch (e: Exception) {
                 error = e.message ?: "Could not connect to the TraderPrp API."
