@@ -171,6 +171,25 @@ def build_app_snapshot(progress):
         if r["Score"] >= 70 and r["Trend"] == "UP"
         and 45 <= r["RSI"] <= 70 and clean_risk(r)
     ]
+    # Strong technical setups rejected only for overextension are shown
+    # separately as watchlist candidates, never as approved trade entries.
+    overextension_warnings = (
+        "Price extended >8% above SMA20",
+        "Price more than 2 ATR above SMA20",
+    )
+    other_severe_warnings = (
+        "ATR fallback used", "RSI overbought",
+        "Stop distance exceeds 8% of entry",
+    )
+    intraday_watchlist = [
+        r for r in analysed
+        if r["Score"] >= 70 and r["Breakout"] and r["Trend"] == "UP"
+        and r["Volume ratio"] >= 1.5 and 50 <= r["RSI"] <= 70
+        and any(str(w).startswith(overextension_warnings)
+                for w in (r.get("Risks") or "").split("; "))
+        and not any(str(w).startswith(other_severe_warnings)
+                    for w in (r.get("Risks") or "").split("; "))
+    ]
     return {
         "scan_date": scan_date, "source": SOURCE, "data_type": "official_eod",
         "last_updated": updated, "scan_status": "complete" if complete else "partial",
@@ -178,6 +197,7 @@ def build_app_snapshot(progress):
                      "BSE stocks": exchange_counts["BSE"], "Analysed": analysed_count,
                      "Failed": failed_count, "Pending": pending},
         "intraday": intraday[:10], "swing": swing[:10],
+        "intraday_watchlist": intraday_watchlist[:10],
         "intraday_budget_pool": intraday, "swing_budget_pool": swing,
         "recommendations": analysed[:500],
         "previous_session": {"scan_date": previous.get("scan_date") if isinstance(previous, dict) else None,
