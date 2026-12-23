@@ -114,7 +114,7 @@ private fun TraderPrpHome(
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    fun refresh() {
+    fun refresh(kind: String = selectedKind, budget: String? = selectedBudget) {
         if (apiBaseUrl.isBlank()) {
             error = "API address is not configured yet. The scanner and dashboard remain unchanged."
             return
@@ -132,7 +132,7 @@ private fun TraderPrpHome(
                     meta = result.first
                     rows = result.second
                 } else {
-                    rows = loadRecommendations(selectedKind, selectedBudget)
+                    rows = loadRecommendations(kind, budget)
                 }
             } catch (e: Exception) {
                 error = e.message ?: "Could not connect to the TraderPrp API."
@@ -181,10 +181,10 @@ private fun TraderPrpHome(
             Text("Trade plans", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ChoiceButton("INTRADAY", selectedKind == "intraday", Modifier.weight(1f)) {
-                    selectedKind = "intraday"; selectedBudget = null; refresh()
+                    selectedKind = "intraday"; selectedBudget = null; refresh("intraday", null)
                 }
                 ChoiceButton("SWING", selectedKind == "swing", Modifier.weight(1f)) {
-                    selectedKind = "swing"; selectedBudget = null; refresh()
+                    selectedKind = "swing"; selectedBudget = null; refresh("swing", null)
                 }
             }
 
@@ -192,7 +192,7 @@ private fun TraderPrpHome(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BudgetButton("Under ₹500", "under_500", selectedBudget, Modifier.weight(1f)) {
-                        selectedBudget = it; refresh()
+                        selectedBudget = it; refresh(selectedKind, it)
                     }
                     BudgetButton("Under ₹1,000", "under_1000", selectedBudget, Modifier.weight(1f)) {
                         selectedBudget = it; refresh()
