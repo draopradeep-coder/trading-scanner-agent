@@ -190,15 +190,68 @@ def build_app_snapshot(progress):
         and not any(str(w).startswith(other_severe_warnings)
                     for w in (r.get("Risks") or "").split("; "))
     ]
+
+    # Keep strict A-grade setups separate, then fill the user-facing intraday
+    # list with ranked developing continuation candidates. Never force-fill
+    # from stale, weak-trend, overextended, overbought, or high-risk rows.
+    intraday_approved = []
+    for row in intraday:
+        approved = dict(row)
+        approved["Setup"] = "A-grade intraday breakout"
+        approved["Risks"] = "; ".join(filter(None, [
+            "A-GRADE setup; EOD reference only — wait for live confirmation",
+            row.get("Risks", ""),
+        ]))
+        intraday_approved.append(approved)
+
+    approved_keys = {(r["Exchange"], r["Symbol"]) for r in intraday}
+    developing_source = [
+        r for r in analysed
+        if r["Score"] >= 55 and r["Trend"] == "UP"
+        and r["Volume ratio"] >= 0.8 and 45 <= r["RSI"] <= 70
+        and clean_risk(r)
+        and (r["Exchange"], r["Symbol"]) not in approved_keys
+    ]
+    intraday_developing = []
+    for row in developing_source:
+        gaps = []
+        if row["Score"] < 70:
+            gaps.append("score below A-grade 70")
+        if not row["Breakout"]:
+            gaps.append("20-session breakout not confirmed")
+        if row["Volume ratio"] < 1.5:
+            gaps.append("volume below A-grade 1.5x")
+        if row["RSI"] < 50:
+            gaps.append("RSI below A-grade range")
+        developing = dict(row)
+        developing["Setup"] = "Developing intraday continuation"
+        developing["Reason"] = "; ".join(filter(None, [
+            row.get("Reason", ""),
+            "Developing candidate: " + ", ".join(gaps) if gaps else "Developing candidate; needs live confirmation",
+        ]))
+        developing["Risks"] = "; ".join(filter(None, [
+            row.get("Risks", ""),
+            "DEVELOPING — not an A-grade approved trade; wait for live confirmation",
+        ]))
+        intraday_developing.append(developing)
+
+    # Preserve all A-grade rows first, then use the strongest developing
+    # rows to target 5–10 total candidates. Fewer are returned if fewer pass.
+    intraday_candidates = (intraday_approved + intraday_developing)[:10]
+    intraday_budget_pool = intraday_approved + intraday_developing
+
     return {
         "scan_date": scan_date, "source": SOURCE, "data_type": "official_eod",
         "last_updated": updated, "scan_status": "complete" if complete else "partial",
         "coverage": {"Universe": total, "NSE stocks": exchange_counts["NSE"],
                      "BSE stocks": exchange_counts["BSE"], "Analysed": analysed_count,
                      "Failed": failed_count, "Pending": pending},
-        "intraday": intraday[:10], "swing": swing[:10],
+        "intraday": intraday_candidates, "swing": swing[:10],
+        "intraday_approved": intraday_approved[:10],
+        "intraday_developing": intraday_developing[:10],
         "intraday_watchlist": intraday_watchlist[:10],
-        "intraday_budget_pool": intraday, "swing_budget_pool": swing,
+        "intraday_budget_pool": intraday_budget_pool, "intraday_approved_budget_pool": intraday_approved,
+        "swing_budget_pool": swing,
         "recommendations": analysed[:500],
         "previous_session": {"scan_date": previous.get("scan_date") if isinstance(previous, dict) else None,
                              "candidate_count": len(previous_candidates)},
