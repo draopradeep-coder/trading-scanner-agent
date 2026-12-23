@@ -137,6 +137,8 @@ def get_snapshot() -> dict:
             "pending": coverage.get("Pending", 0),
         },
         "intraday": (snapshot.get("intraday") or [])[:10],
+        "intraday_approved": (snapshot.get("intraday_approved") or [])[:10],
+        "intraday_developing": (snapshot.get("intraday_developing") or [])[:10],
         "intraday_watchlist": (snapshot.get("intraday_watchlist") or [])[:10],
         "swing": (snapshot.get("swing") or [])[:10],
         "intraday_budget_pool": snapshot.get("intraday_budget_pool") or [],
