@@ -46,6 +46,7 @@ def test_snapshot_uses_verified_official_source(monkeypatch):
 
 def test_budget_filters_match_dashboard_cumulative_caps(monkeypatch):
     monkeypatch.setattr(main, "load_official_snapshot", sample_snapshot)
+    monkeypatch.setattr(main, "_is_latest_session", lambda scan_date: True)
     client = TestClient(main.app)
     under_1000 = client.get("/v1/recommendations?kind=intraday&budget=under_1000").json()
     above_2000 = client.get("/v1/recommendations?kind=intraday&budget=above_2000").json()
