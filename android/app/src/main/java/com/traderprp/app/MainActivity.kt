@@ -195,15 +195,15 @@ private fun TraderPrpHome(
                         selectedBudget = it; refresh(selectedKind, it)
                     }
                     BudgetButton("Under ₹1,000", "under_1000", selectedBudget, Modifier.weight(1f)) {
-                        selectedBudget = it; refresh()
+                        selectedBudget = it; refresh(selectedKind, it)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BudgetButton("Under ₹2,000", "under_2000", selectedBudget, Modifier.weight(1f)) {
-                        selectedBudget = it; refresh()
+                        selectedBudget = it; refresh(selectedKind, it)
                     }
                     BudgetButton("Above ₹2,000", "above_2000", selectedBudget, Modifier.weight(1f)) {
-                        selectedBudget = it; refresh()
+                        selectedBudget = it; refresh(selectedKind, it)
                     }
                 }
             }
