@@ -12,7 +12,7 @@ Native Android client foundation for TraderPrp. This project is intentionally se
 
 ## Current status
 
-This commit is the native app scaffold and API contract only. It is not yet a working market-data client and must not be used for trading decisions. Backend hosting, API authentication, live integration tests, signing, and device installation are still required.
+The native client is wired to the read-only API for snapshot metadata, Intraday/Swing recommendations, refresh, and budget filters. It is not yet usable with live app data because the API has not been deployed and the Android build/device test is not complete. API hosting, end-to-end comparison with the Streamlit dashboard, signing, and device installation are still required.
 
 ## Build
 
