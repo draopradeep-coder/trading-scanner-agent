@@ -6,7 +6,9 @@ Run from the repository root with:
 from __future__ import annotations
 
 import os
+from datetime import datetime
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -34,6 +36,13 @@ if allowed_origins:
     )
 
 
+def _is_latest_session(scan_date: str) -> bool:
+    """Use the same market-session freshness rule as the existing dashboard."""
+    from trade_plan_helpers import _is_latest_completed_session
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    return bool(_is_latest_completed_session(scan_date, today))
+
+
 def _snapshot_or_503() -> dict:
     """Fail closed; never manufacture recommendations or revive a local stale file."""
     try:
@@ -54,6 +63,19 @@ def _snapshot_or_503() -> dict:
             status_code=503,
             detail={"code": "SNAPSHOT_UNAVAILABLE", "message": "Verified scanner snapshot is unavailable."},
         )
+    try:
+        if not _is_latest_session(str(snapshot["scan_date"])):
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "STALE_SCAN", "message": "The scanner snapshot is not from the latest completed trading session."},
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "SCAN_DATE_UNVERIFIED", "message": "Could not verify the latest completed market session."},
+        ) from exc
     return snapshot
 
 
