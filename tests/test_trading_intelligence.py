@@ -33,6 +33,17 @@ class TradingIntelligenceTests(unittest.TestCase):
         self.assertIn("correlations are not present", result["Research limitations"])
         self.assertNotIn("Research score", row)  # input is not mutated
 
+    def test_relative_strength_uses_full_universe_reference(self):
+        candidate = {
+            "Trend": "UP", "Breakout": True, "Volume ratio": 2.0,
+            "RSI": 58, "Risk/reward": 2.0, "Price": 105,
+            "_SMA20": 100, "Change %": 4.0,
+        }
+        result = enrich_research(
+            [candidate], "Positive", universe_median_change=1.5
+        )[0]
+        self.assertEqual(result["Relative strength vs universe"], 2.5)
+
     def test_missing_fields_are_safe(self):
         result = enrich_research([{}])[0]
         self.assertGreaterEqual(result["Research score"], 0)
