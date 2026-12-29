@@ -35,6 +35,7 @@ def build_app_snapshot(progress):
     if not isinstance(records, dict) or not records:
         return None
     analysed, failures, universe_rows = [], [], []
+    breadth_changes = []
     previous = progress.get("previous_session") or {}
     previous_candidates = previous.get("candidates", []) if isinstance(previous, dict) else []
     previous_by_key = {
@@ -77,6 +78,11 @@ def build_app_snapshot(progress):
         result_date = _saved_data_date(result.get("data_date"))
         if result_date is None or result_date.isoformat() != scan_date:
             continue
+        # Measure market breadth across every current-session analysed stock,
+        # before trade-setup eligibility filters are applied.
+        breadth_value = _num(result.get("change_pct"), default=None)
+        if breadth_value is not None:
+            breadth_changes.append(breadth_value)
         score = int(_num(result.get("score")))
         prior = previous_by_key.get(f"{exchange}:{symbol}")
         selection_status = "RETAINED" if prior else "NEW"
@@ -113,6 +119,7 @@ def build_app_snapshot(progress):
             "Reason": "; ".join(reasons),
             "Risks": "; ".join(str(x) for x in warnings) or "Daily-bar reference; wait for live confirmation",
             "Data time": result.get("data_date", progress.get("scan_date", "")),
+            "_SMA20": _num(result.get("sma20")),
         })
     # Prefer a genuinely new or improving setup over an unchanged repeat
     # when quality is otherwise close. This is a small tie-break penalty, not
@@ -132,7 +139,7 @@ def build_app_snapshot(progress):
 
     analysed.sort(key=ranking_key, reverse=True)
     # Breadth is computed from all successfully analysed stocks, not only candidates.
-    changes = [r["Change %"] for r in analysed if r.get("Change %") is not None]
+    changes = breadth_changes
     advancing = sum(value > 0 for value in changes)
     declining = sum(value < 0 for value in changes)
     unchanged = sum(value == 0 for value in changes)
@@ -140,6 +147,12 @@ def build_app_snapshot(progress):
     breadth_class = ("—" if not changes or not declining else
                      "Positive" if ad_ratio >= 1.5 else
                      "Negative" if ad_ratio <= 0.67 else "Mixed")
+    # Add a transparent research ranking using only verified daily OHLCV fields.
+    from trading_intelligence import enrich_research
+    analysed = enrich_research(analysed, breadth_class)
+    analysed.sort(key=lambda row: (row.get("Research score", 0), ranking_key(row)), reverse=True)
+    for row in analysed:
+        row.pop("_SMA20", None)
     total = max(int(_num(progress.get("universe_total"))), len(records))
     done = sum(1 for r in records.values() if isinstance(r, dict) and r.get("status") in ("analyzed", "failed"))
     pending = max(total-done, 0)

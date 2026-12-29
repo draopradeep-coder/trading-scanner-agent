@@ -11,6 +11,7 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import pandas as pd
 import requests
@@ -70,6 +71,8 @@ def normalize_exchange_bhavcopy(raw: pd.DataFrame, exchange: str, trade_date: da
     symbol_col = _first_column(raw.columns, symbol_candidates)
     date_col = _first_column(raw.columns, ("TradDt", "BizDt", "Date"))
     series_col = _first_column(raw.columns, ("SctySrs", "Series", "SCRIP_GROUP"))
+    instrument_type_col = _first_column(raw.columns, ("FinInstrmTp", "InstrumentType", "Instrument Type"))
+    isin_col = _first_column(raw.columns, ("ISIN", "ISINCode", "ISIN Code"))
     aliases = {
         "Open": ("OpnPric", "Open", "OPEN"),
         "High": ("HghPric", "High", "HIGH"),
@@ -102,7 +105,15 @@ def normalize_exchange_bhavcopy(raw: pd.DataFrame, exchange: str, trade_date: da
             f"{exchange} archive date mismatch: requested {trade_date.isoformat()}, "
             f"received {observed}"
         )
-    out["Series"] = raw[series_col].astype(str).str.strip().str.upper() if series_col is not None else ""
+    def metadata_values(column):
+        if column is None:
+            return pd.Series("", index=raw.index, dtype="object")
+        values = raw[column].fillna("").astype(str).str.strip().str.upper()
+        return values.replace({"NAN": "", "NONE": "", "NULL": ""})
+
+    out["Series"] = metadata_values(series_col)
+    out["InstrumentType"] = metadata_values(instrument_type_col)
+    out["ISIN"] = metadata_values(isin_col)
     for name, column in fields.items():
         out[name] = pd.to_numeric(raw[column], errors="coerce")
     out = out.dropna(subset=["Date", "Open", "High", "Low", "Close", "Volume"])
@@ -110,6 +121,10 @@ def normalize_exchange_bhavcopy(raw: pd.DataFrame, exchange: str, trade_date: da
     out = out[
         (out["Open"] > 0) & (out["High"] > 0) & (out["Low"] > 0)
         & (out["Close"] > 0) & (out["Volume"] >= 0)
+        # Reject internally impossible OHLC bars, but retain valid large gaps:
+        # those may be real market moves or corporate actions and need review.
+        & (out["High"] >= out[["Open", "Close", "Low"]].max(axis=1))
+        & (out["Low"] <= out[["Open", "Close", "High"]].min(axis=1))
     ]
     # Prefer EQ rows where a symbol has an EQ listing, but retain BE/BZ rows
     # for securities whose current cash series is not EQ.
@@ -117,7 +132,10 @@ def normalize_exchange_bhavcopy(raw: pd.DataFrame, exchange: str, trade_date: da
         eq_symbols = set(out.loc[out["Series"] == "EQ", "Symbol"])
         out = out[(out["Series"] == "EQ") | (~out["Symbol"].isin(eq_symbols))]
     out["Exchange"] = exchange
-    return out[["Exchange", "Symbol", "Date", "Open", "High", "Low", "Close", "Volume"]].drop_duplicates(
+    return out[[
+        "Exchange", "Symbol", "Date", "Open", "High", "Low", "Close", "Volume",
+        "Series", "InstrumentType", "ISIN",
+    ]].drop_duplicates(
         ["Exchange", "Symbol", "Date"], keep="last"
     )
 
@@ -202,17 +220,34 @@ def load_exchange_history(
             dates.append(current)
         current -= timedelta(days=1)
 
-    session = requests.Session()
     frames = {"NSE": [], "BSE": []}
     session_dates = {"NSE": set(), "BSE": set()}
     failures = {"NSE": [], "BSE": []}
-    try:
-        for trade_date in dates:
-            for exchange in ("NSE", "BSE"):
-                if len(session_dates[exchange]) >= minimum_sessions:
-                    continue
+
+    def download_one(exchange: str, trade_date: date):
+        # Each worker owns its Session; requests.Session is not shared across
+        # threads. Small date batches bound excess downloads after an exchange
+        # has reached the requested history depth.
+        with requests.Session() as day_session:
+            return _download_day(day_session, exchange, trade_date)
+
+    # Exchange archives are independent. Fetch five weekdays at a time with a
+    # small worker pool instead of serially waiting on every holiday/404 URL.
+    # At most five surplus dates per exchange are downloaded in the final batch.
+    batch_size = 5
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for offset in range(0, len(dates), batch_size):
+            batch_dates = dates[offset:offset + batch_size]
+            pending = {}
+            for trade_date in batch_dates:
+                for exchange in ("NSE", "BSE"):
+                    if len(session_dates[exchange]) < minimum_sessions:
+                        future = pool.submit(download_one, exchange, trade_date)
+                        pending[future] = exchange
+            for future in as_completed(pending):
+                exchange = pending[future]
                 try:
-                    frame = _download_day(session, exchange, trade_date)
+                    frame = future.result()
                     if frame is not None and not frame.empty:
                         frames[exchange].append(frame)
                         session_dates[exchange].add(pd.Timestamp(frame["Date"].max()).date())
@@ -220,8 +255,6 @@ def load_exchange_history(
                     failures[exchange].append(str(exc))
             if all(len(session_dates[name]) >= minimum_sessions for name in ("NSE", "BSE")):
                 break
-    finally:
-        session.close()
 
     insufficient = {
         name: len(session_dates[name]) for name in ("NSE", "BSE")

@@ -218,6 +218,19 @@ def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
                 f"The checkpoint says {scan_date}, but its saved stock prices are older. "
                 "Those stale rows are being withheld until the official scanner republishes current-session data."
             )
+    # Classify market breadth from all current-session analysed stocks,
+    # before score, entry, RR and RSI filters narrow the candidate list.
+    breadth_changes = pd.to_numeric(
+        df.get("change_pct", pd.Series(0, index=df.index)), errors="coerce"
+    ).dropna()
+    breadth_advancing = int((breadth_changes > 0).sum())
+    breadth_declining = int((breadth_changes < 0).sum())
+    universe_median_change = float(breadth_changes.median()) if not breadth_changes.empty else 0.0
+    breadth_ratio = breadth_advancing / breadth_declining if breadth_declining else None
+    breadth_class = (("Positive" if breadth_ratio >= 1.5 else
+                      "Negative" if breadth_ratio <= 0.67 else "Mixed")
+                     if breadth_ratio is not None else "—")
+
     required = ["symbol", "exchange", "price", "entry", "stop_loss", "target1", "target2", "target3", "score"]
     missing = [c for c in required if c not in df.columns]
     if missing:
@@ -226,15 +239,48 @@ def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
     df = df[(df.entry > df.stop_loss) & (df.target1 > df.entry) & (df.score >= min_score)].copy()
     if df.empty:
         return progress, None, f"No valid setups with score >= {min_score}."
+    # Enrich the raw checkpoint rows so the Streamlit pages and API-facing
+    # candidate loader use the same explainable research methodology.
+    from trading_intelligence import enrich_research
+    def _research_number(value, default=0.0):
+        try:
+            number = float(value)
+            return number if pd.notna(number) else default
+        except (TypeError, ValueError):
+            return default
+
+    research_input = []
+    for _, item in df.iterrows():
+        entry_value = _research_number(item.get("entry"))
+        stop_value = _research_number(item.get("stop_loss"))
+        target_value = _research_number(item.get("target1"))
+        risk_reward = (target_value - entry_value) / (entry_value - stop_value) if entry_value > stop_value else 0
+        research_input.append({
+            "Trend": "UP" if bool(item.get("trend_up", False)) else "NOT CONFIRMED",
+            "Breakout": bool(item.get("breakout20", False)),
+            "Volume ratio": _research_number(item.get("volume_ratio")),
+            "RSI": _research_number(item.get("rsi14"), 50),
+            "Risk/reward": risk_reward,
+            "Price": _research_number(item.get("price")),
+            "_SMA20": _research_number(item.get("sma20")),
+            "Change %": _research_number(item.get("change_pct")),
+        })
+    enriched = enrich_research(research_input, breadth_class, universe_median_change=universe_median_change)
+    df["research_score"] = [x["Research score"] for x in enriched]
+    df["research_stars"] = [x["Research stars"] for x in enriched]
+    df["market_regime"] = [x["Market regime"] for x in enriched]
+    df["relative_strength"] = [x["Relative strength vs universe"] for x in enriched]
+    df["entry_research"] = [x["Entry research"] for x in enriched]
+    df["research_flags"] = [x["Research flags"] for x in enriched]
     risk = df.entry - df.stop_loss
     for n in (1, 2, 3):
         df[f"rr_t{n}"] = (df[f"target{n}"] - df.entry) / risk
     df["rsi14"] = pd.to_numeric(df.get("rsi14", pd.Series(index=df.index, dtype=float)), errors="coerce")
-    df = df[df.rr_t1 >= min_rr].copy()
+    df = df[df.rr_t2 >= min_rr].copy()
     if "rsi14" in df.columns:
         df = df[df.rsi14.isna() | (df.rsi14 <= max_rsi)].copy()
     if df.empty:
-        return progress, None, f"No setups pass minimum {min_rr:.1f}R target-1 and RSI <= {max_rsi} (missing RSI retained)."
+        return progress, None, f"No setups pass minimum {min_rr:.1f}R target-2 and RSI <= {max_rsi} (missing RSI retained)."
     df["stars"] = df.score.apply(lambda s: "★★★★★" if s >= 85 else "★★★★☆" if s >= 70 else "★★★☆☆" if s >= 55 else "★★☆☆☆")
     sort_cols = [c for c in ["score", "breakout20", "volume_ratio", "trend_up"] if c in df.columns]
     if sort_cols:
