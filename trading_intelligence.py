@@ -27,7 +27,7 @@ def market_regime(breadth_class):
     return "Unclassified"
 
 
-def enrich_research(rows, breadth_class="—"):
+def enrich_research(rows, breadth_class="—", universe_median_change=None):
     """Add explainable 0-100 research scores without changing eligibility.
 
     The score is a ranking aid, not a probability or a promise of returns.
@@ -36,7 +36,10 @@ def enrich_research(rows, breadth_class="—"):
     rows = [dict(row) for row in rows]
     changes = [_number(row.get("Change %")) for row in rows
                if row.get("Change %") is not None]
-    universe_median_change = median(changes) if changes else 0.0
+    if universe_median_change is None:
+        universe_median_change = median(changes) if changes else 0.0
+    else:
+        universe_median_change = _number(universe_median_change)
     regime = market_regime(breadth_class)
 
     for row in rows:
