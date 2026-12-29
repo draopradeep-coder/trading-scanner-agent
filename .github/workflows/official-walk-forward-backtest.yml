@@ -1,6 +1,9 @@
 name: Official EOD Walk-Forward Backtest
 
 on:
+  push:
+    branches:
+      - feature/research-intelligence-layer
   workflow_dispatch:
     inputs:
       lookback_calendar_days:
