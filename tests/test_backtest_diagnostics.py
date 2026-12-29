@@ -1,0 +1,31 @@
+import unittest
+
+from scripts.analyze_backtest_report import build_diagnostics
+
+
+class BacktestDiagnosticsTests(unittest.TestCase):
+    def test_reports_overall_and_gap_adjusted_summary(self):
+        report = {
+            "data_source": "NSE+BSE official UDiFF bhavcopy",
+            "trades": [
+                {"r_multiple": 2.0, "signal_score": 65, "exit_reason": "2R target",
+                 "signal_date": "2026-01-02", "entry": 100.0, "stop": 98.0},
+                {"r_multiple": -1.5, "signal_score": 40, "exit_reason": "gap through stop",
+                 "signal_date": "2026-01-03", "entry": 100.0, "stop": 98.0},
+            ],
+        }
+        result = build_diagnostics(report)
+        self.assertEqual(result["overall"]["trade_count"], 2)
+        self.assertEqual(result["overall"]["total_r"], 0.5)
+        self.assertEqual(result["excluding_gap_exits"]["trade_count"], 1)
+        self.assertEqual(result["by_exit_reason"]["2R target"]["trade_count"], 1)
+
+    def test_empty_report_is_safe(self):
+        result = build_diagnostics({"trades": []})
+        self.assertEqual(result["overall"]["trade_count"], 0)
+        self.assertIsNone(result["overall"]["average_r"])
+        self.assertEqual(result["extreme_r_examples_abs_over_5"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
