@@ -35,6 +35,7 @@ def build_app_snapshot(progress):
     if not isinstance(records, dict) or not records:
         return None
     analysed, failures, universe_rows = [], [], []
+    breadth_changes = []
     previous = progress.get("previous_session") or {}
     previous_candidates = previous.get("candidates", []) if isinstance(previous, dict) else []
     previous_by_key = {
@@ -77,6 +78,11 @@ def build_app_snapshot(progress):
         result_date = _saved_data_date(result.get("data_date"))
         if result_date is None or result_date.isoformat() != scan_date:
             continue
+        # Measure market breadth across every current-session analysed stock,
+        # before trade-setup eligibility filters are applied.
+        breadth_value = _num(result.get("change_pct"), default=None)
+        if breadth_value is not None:
+            breadth_changes.append(breadth_value)
         score = int(_num(result.get("score")))
         prior = previous_by_key.get(f"{exchange}:{symbol}")
         selection_status = "RETAINED" if prior else "NEW"
@@ -133,7 +139,7 @@ def build_app_snapshot(progress):
 
     analysed.sort(key=ranking_key, reverse=True)
     # Breadth is computed from all successfully analysed stocks, not only candidates.
-    changes = [r["Change %"] for r in analysed if r.get("Change %") is not None]
+    changes = breadth_changes
     advancing = sum(value > 0 for value in changes)
     declining = sum(value < 0 for value in changes)
     unchanged = sum(value == 0 for value in changes)
