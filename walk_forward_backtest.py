@@ -72,13 +72,17 @@ def _indicators(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def walk_forward_swing_backtest(market_history: dict[str, pd.DataFrame],
-                                min_score: int = 70,
+                                min_score: int = 40,
+                                max_rsi: float = 75.0,
                                 max_holding_sessions: int = 5) -> dict:
     """Backtest the scanner's swing eligibility on official OHLCV history.
 
-    It evaluates each security independently, prevents overlapping positions
-    in the same security, enters on the next available daily open, and exits
-    at a 2R target, stop, or fixed holding-period close.
+    Eligibility mirrors the current Swing Trade Plan loader: scanner score
+    >= min_score, valid long-side levels, target-2 >= 1.5R, and RSI <= max_rsi
+    when RSI is available. Signals use only completed bars. If the next open
+    has already crossed the planned stop or target, the setup is skipped as
+    invalidated/missed rather than inventing an entry at an already-triggered
+    level. Positions do not overlap within a security.
     """
     trades = []
     for key, raw in market_history.items():
@@ -101,22 +105,25 @@ def walk_forward_swing_backtest(market_history: dict[str, pd.DataFrame],
             score = int(signal["score"])
             if not all(math.isfinite(v) for v in (price, atr, sma20, sma50, rsi)):
                 continue
-            if atr <= 0 or score < min_score or not (price > sma20 > sma50):
+            if atr <= 0 or score < min_score:
                 continue
-            if not (45 <= rsi < 70):
-                continue
-            extension_pct = (price / sma20 - 1) * 100
-            atr_above_sma20 = (price - sma20) / atr
-            stop_distance = 1.5 * atr
-            risk_pct = stop_distance / price * 100
-            if extension_pct > 8 or atr_above_sma20 > 2 or risk_pct > 8:
+            if pd.notna(signal["rsi"]) and rsi > max_rsi:
                 continue
 
+            stop_distance = 1.5 * atr
             stop = price - stop_distance
             target = price + 2 * stop_distance
+            # The app's target-2 filter is at least 1.5R. Its planned levels
+            # are 1R/2R/3R from the signal close, so this condition is explicit.
+            if (target - price) / stop_distance < 1.5:
+                continue
             entry_index = signal_index + 1
             entry = float(data.iloc[entry_index]["Open"])
             if not math.isfinite(entry) or entry <= 0:
+                continue
+            # Do not count a trade when the market opens beyond the planned
+            # stop (invalidated) or beyond the target (missed before entry).
+            if entry <= stop or entry >= target:
                 continue
             exit_result = _simulate_exit(
                 data, entry_index, entry, stop, target, max_holding_sessions
@@ -126,9 +133,7 @@ def walk_forward_swing_backtest(market_history: dict[str, pd.DataFrame],
             exit_index, exit_price, reason = exit_result
             risk_at_entry = entry - stop
             if risk_at_entry <= 0:
-                # A gap below the planned stop is recorded as a gap loss,
-                # with risk measured from the signal-close reference.
-                risk_at_entry = stop_distance
+                continue
             r_multiple = (exit_price - entry) / risk_at_entry
             trades.append({
                 "security": key,
@@ -164,6 +169,7 @@ def walk_forward_swing_backtest(market_history: dict[str, pd.DataFrame],
         "average_r": round(float(np.mean(values)), 4) if values else None,
         "profit_factor": round(gross_profit / gross_loss, 4) if gross_loss else (None if not wins else "infinite"),
         "max_drawdown_r": round(max_drawdown, 4),
+        "drawdown_basis": "Chronological cumulative trade R across independently simulated securities; not portfolio capital drawdown",
         "total_r": round(sum(values), 4),
         "costs_included": False,
         "lookahead_policy": "Signal at completed close; enter next available session open",
