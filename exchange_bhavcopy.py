@@ -71,6 +71,8 @@ def normalize_exchange_bhavcopy(raw: pd.DataFrame, exchange: str, trade_date: da
     symbol_col = _first_column(raw.columns, symbol_candidates)
     date_col = _first_column(raw.columns, ("TradDt", "BizDt", "Date"))
     series_col = _first_column(raw.columns, ("SctySrs", "Series", "SCRIP_GROUP"))
+    instrument_type_col = _first_column(raw.columns, ("FinInstrmTp", "InstrumentType", "Instrument Type"))
+    isin_col = _first_column(raw.columns, ("ISIN", "ISINCode", "ISIN Code"))
     aliases = {
         "Open": ("OpnPric", "Open", "OPEN"),
         "High": ("HghPric", "High", "HIGH"),
@@ -104,6 +106,14 @@ def normalize_exchange_bhavcopy(raw: pd.DataFrame, exchange: str, trade_date: da
             f"received {observed}"
         )
     out["Series"] = raw[series_col].astype(str).str.strip().str.upper() if series_col is not None else ""
+    out["InstrumentType"] = (
+        raw[instrument_type_col].astype(str).str.strip().str.upper()
+        if instrument_type_col is not None else ""
+    )
+    out["ISIN"] = (
+        raw[isin_col].astype(str).str.strip().str.upper()
+        if isin_col is not None else ""
+    )
     for name, column in fields.items():
         out[name] = pd.to_numeric(raw[column], errors="coerce")
     out = out.dropna(subset=["Date", "Open", "High", "Low", "Close", "Volume"])
@@ -122,7 +132,10 @@ def normalize_exchange_bhavcopy(raw: pd.DataFrame, exchange: str, trade_date: da
         eq_symbols = set(out.loc[out["Series"] == "EQ", "Symbol"])
         out = out[(out["Series"] == "EQ") | (~out["Symbol"].isin(eq_symbols))]
     out["Exchange"] = exchange
-    return out[["Exchange", "Symbol", "Date", "Open", "High", "Low", "Close", "Volume"]].drop_duplicates(
+    return out[[
+        "Exchange", "Symbol", "Date", "Open", "High", "Low", "Close", "Volume",
+        "Series", "InstrumentType", "ISIN",
+    ]].drop_duplicates(
         ["Exchange", "Symbol", "Date"], keep="last"
     )
 
