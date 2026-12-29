@@ -1,0 +1,172 @@
+"""Leakage-aware walk-forward backtest for the official-EOD swing rules.
+
+Signals are formed only from completed daily bars. Simulated entry is the next
+available session open. The stop and 2R target are fixed from the signal close.
+If a daily bar touches both stop and target, stop is assumed first (conservative).
+This is a research harness, not a live execution simulator.
+"""
+from __future__ import annotations
+
+import math
+import numpy as np
+import pandas as pd
+
+
+def _simulate_exit(frame: pd.DataFrame, entry_index: int, entry: float,
+                   stop: float, target: float, max_holding_sessions: int):
+    """Return (exit_index, exit_price, reason); resolve same-bar ambiguity conservatively."""
+    risk = entry - stop
+    if risk <= 0 or entry_index >= len(frame):
+        return None
+    end = min(len(frame), entry_index + max(1, int(max_holding_sessions)))
+    for index in range(entry_index, end):
+        bar = frame.iloc[index]
+        open_price = float(bar["Open"])
+        low = float(bar["Low"])
+        high = float(bar["High"])
+        if index == entry_index and open_price <= stop:
+            return index, open_price, "gap through stop"
+        if index == entry_index and open_price >= target:
+            return index, open_price, "gap through target"
+        stop_hit = low <= stop
+        target_hit = high >= target
+        if stop_hit:
+            return index, stop, "stop (stop-first ambiguity rule)"
+        if target_hit:
+            return index, target, "2R target"
+    exit_index = end - 1
+    return exit_index, float(frame.iloc[exit_index]["Close"]), "time exit"
+
+
+def _indicators(frame: pd.DataFrame) -> pd.DataFrame:
+    data = frame.copy().sort_values("Date").reset_index(drop=True)
+    for field in ("Open", "High", "Low", "Close", "Volume"):
+        data[field] = pd.to_numeric(data[field], errors="coerce")
+    data = data.dropna(subset=["Open", "High", "Low", "Close", "Volume"])
+    close = data["Close"]
+    delta = close.diff()
+    gain = delta.clip(lower=0).rolling(14).mean()
+    loss = -delta.clip(upper=0).rolling(14).mean()
+    rs = gain / loss.replace(0, np.nan)
+    data["rsi"] = (100 - 100 / (1 + rs)).mask((loss == 0) & (gain > 0), 100)
+    data["rsi"] = data["rsi"].mask((loss == 0) & (gain == 0), 50)
+    previous = close.shift(1)
+    true_range = pd.concat([
+        data["High"] - data["Low"],
+        (data["High"] - previous).abs(),
+        (data["Low"] - previous).abs(),
+    ], axis=1).max(axis=1)
+    data["atr"] = true_range.rolling(14, min_periods=1).mean()
+    data["sma20"] = close.rolling(20).mean()
+    data["sma50"] = close.rolling(50).mean()
+    data["avg_volume"] = data["Volume"].rolling(20, min_periods=1).mean()
+    data["prior_high20"] = data["High"].shift(1).rolling(20).max()
+    data["volume_ratio"] = data["Volume"] / data["avg_volume"].replace(0, np.nan)
+    data["score"] = (
+        (close > data["sma20"]).astype(int) * 25
+        + (data["sma20"] > data["sma50"]).astype(int) * 25
+        + (close > data["prior_high20"]).astype(int) * 20
+        + (data["volume_ratio"] >= 1.5).astype(int) * 15
+        + data["rsi"].between(50, 70).astype(int) * 15
+    )
+    return data
+
+
+def walk_forward_swing_backtest(market_history: dict[str, pd.DataFrame],
+                                min_score: int = 70,
+                                max_holding_sessions: int = 5) -> dict:
+    """Backtest the scanner's swing eligibility on official OHLCV history.
+
+    It evaluates each security independently, prevents overlapping positions
+    in the same security, enters on the next available daily open, and exits
+    at a 2R target, stop, or fixed holding-period close.
+    """
+    trades = []
+    for key, raw in market_history.items():
+        if not isinstance(raw, pd.DataFrame) or raw.empty:
+            continue
+        required = {"Date", "Open", "High", "Low", "Close", "Volume"}
+        if not required.issubset(raw.columns):
+            continue
+        data = _indicators(raw)
+        next_available_index = 0
+        for signal_index in range(50, len(data) - 1):
+            if signal_index < next_available_index:
+                continue
+            signal = data.iloc[signal_index]
+            price = float(signal["Close"])
+            atr = float(signal["atr"])
+            sma20 = float(signal["sma20"])
+            sma50 = float(signal["sma50"])
+            rsi = float(signal["rsi"]) if pd.notna(signal["rsi"]) else 50.0
+            score = int(signal["score"])
+            if not all(math.isfinite(v) for v in (price, atr, sma20, sma50, rsi)):
+                continue
+            if atr <= 0 or score < min_score or not (price > sma20 > sma50):
+                continue
+            if not (45 <= rsi < 70):
+                continue
+            extension_pct = (price / sma20 - 1) * 100
+            atr_above_sma20 = (price - sma20) / atr
+            stop_distance = 1.5 * atr
+            risk_pct = stop_distance / price * 100
+            if extension_pct > 8 or atr_above_sma20 > 2 or risk_pct > 8:
+                continue
+
+            stop = price - stop_distance
+            target = price + 2 * stop_distance
+            entry_index = signal_index + 1
+            entry = float(data.iloc[entry_index]["Open"])
+            if not math.isfinite(entry) or entry <= 0:
+                continue
+            exit_result = _simulate_exit(
+                data, entry_index, entry, stop, target, max_holding_sessions
+            )
+            if exit_result is None:
+                continue
+            exit_index, exit_price, reason = exit_result
+            risk_at_entry = entry - stop
+            if risk_at_entry <= 0:
+                # A gap below the planned stop is recorded as a gap loss,
+                # with risk measured from the signal-close reference.
+                risk_at_entry = stop_distance
+            r_multiple = (exit_price - entry) / risk_at_entry
+            trades.append({
+                "security": key,
+                "signal_date": pd.Timestamp(signal["Date"]).date().isoformat(),
+                "entry_date": pd.Timestamp(data.iloc[entry_index]["Date"]).date().isoformat(),
+                "exit_date": pd.Timestamp(data.iloc[exit_index]["Date"]).date().isoformat(),
+                "signal_close": round(price, 4),
+                "entry": round(entry, 4),
+                "stop": round(stop, 4),
+                "target_2r": round(target, 4),
+                "exit": round(exit_price, 4),
+                "r_multiple": round(r_multiple, 4),
+                "exit_reason": reason,
+                "signal_score": score,
+            })
+            next_available_index = exit_index + 1
+
+    values = [trade["r_multiple"] for trade in trades]
+    wins = [value for value in values if value > 0]
+    losses = [value for value in values if value < 0]
+    equity = np.cumsum(values).tolist()
+    peak = 0.0
+    max_drawdown = 0.0
+    for value in equity:
+        peak = max(peak, value)
+        max_drawdown = max(max_drawdown, peak - value)
+    gross_profit = sum(wins)
+    gross_loss = abs(sum(losses))
+    return {
+        "trade_count": len(trades),
+        "win_rate_pct": round(len(wins) / len(values) * 100, 2) if values else None,
+        "average_r": round(float(np.mean(values)), 4) if values else None,
+        "profit_factor": round(gross_profit / gross_loss, 4) if gross_loss else (None if not wins else "infinite"),
+        "max_drawdown_r": round(max_drawdown, 4),
+        "total_r": round(sum(values), 4),
+        "costs_included": False,
+        "lookahead_policy": "Signal at completed close; enter next available session open",
+        "same_bar_policy": "Stop assumed first if stop and target both touched",
+        "trades": trades,
+    }
