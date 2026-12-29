@@ -147,6 +147,7 @@ def walk_forward_swing_backtest(market_history: dict[str, pd.DataFrame],
             )
             trades.append({
                 "security": key,
+                "exchange": str(key).split(":", 1)[0] if ":" in str(key) else "unknown",
                 "series": str(signal.get("Series", "") or ""),
                 "instrument_type": str(signal.get("InstrumentType", "") or ""),
                 "isin": str(signal.get("ISIN", "") or ""),
