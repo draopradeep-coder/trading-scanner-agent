@@ -40,9 +40,9 @@ jobs:
       - name: Run official NSE/BSE archive backtest
         run: |
           python scripts/run_official_backtest.py \
-            --lookback-calendar-days "${{ inputs.lookback_calendar_days }}" \
-            --minimum-sessions "${{ inputs.minimum_sessions }}" \
-            --max-holding-sessions "${{ inputs.max_holding_sessions }}"
+            --lookback-calendar-days "${{ inputs.lookback_calendar_days || '365' }}" \
+            --minimum-sessions "${{ inputs.minimum_sessions || '160' }}" \
+            --max-holding-sessions "${{ inputs.max_holding_sessions || '5' }}"
       - name: Upload backtest report
         uses: actions/upload-artifact@v4
         with:
