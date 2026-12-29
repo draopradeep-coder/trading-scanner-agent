@@ -60,6 +60,14 @@ class TradingIntelligenceTests(unittest.TestCase):
         result = _simulate_exit(bars, 0, 100.0, 98.0, 104.0, 1)
         self.assertEqual(result, (0, 104.0, "2R target"))
 
+    def test_backtest_prices_later_gap_at_open(self):
+        bars = pd.DataFrame([
+            {"Open": 100.0, "High": 101.0, "Low": 99.0, "Close": 100.0},
+            {"Open": 95.0, "High": 99.0, "Low": 94.0, "Close": 97.0},
+        ])
+        result = _simulate_exit(bars, 0, 100.0, 98.0, 104.0, 2)
+        self.assertEqual(result, (1, 95.0, "gap through stop"))
+
     def test_missing_fields_are_safe(self):
         result = enrich_research([{}])[0]
         self.assertGreaterEqual(result["Research score"], 0)
