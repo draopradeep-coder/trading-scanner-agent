@@ -71,3 +71,21 @@ def test_normalizer_rejects_archive_payload_for_wrong_trade_date():
     }])
     with pytest.raises(ExchangeDataError, match="archive date mismatch"):
         normalize_exchange_bhavcopy(raw, "NSE", date(2026, 12, 11))
+
+
+
+def test_normalizer_rejects_internally_inconsistent_ohlc_bars():
+    raw = pd.DataFrame([
+        {
+            "TradDt": "2026-12-03", "TckrSymb": "GOOD", "SctySrs": "EQ",
+            "OpnPric": 100, "HghPric": 110, "LwPric": 95,
+            "ClsPric": 105, "TtlTradgVol": 1000,
+        },
+        {
+            "TradDt": "2026-12-03", "TckrSymb": "BAD", "SctySrs": "EQ",
+            "OpnPric": 100, "HghPric": 99, "LwPric": 95,
+            "ClsPric": 105, "TtlTradgVol": 1000,
+        },
+    ])
+    result = normalize_exchange_bhavcopy(raw, "NSE", date(2026, 12, 3))
+    assert result["Symbol"].tolist() == ["GOOD"]
