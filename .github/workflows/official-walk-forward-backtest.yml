@@ -1,9 +1,6 @@
 name: Official EOD Walk-Forward Backtest
 
 on:
-  push:
-    branches:
-      - feature/research-intelligence-layer
   workflow_dispatch:
     inputs:
       lookback_calendar_days:
@@ -21,6 +18,11 @@ on:
 
 permissions:
   contents: read
+
+# Archive backtests are expensive; keep one run per branch and start them manually.
+concurrency:
+  group: official-eod-backtest-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   backtest:
