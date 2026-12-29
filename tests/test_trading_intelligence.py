@@ -1,5 +1,7 @@
 import unittest
+import pandas as pd
 
+from walk_forward_backtest import _simulate_exit
 from trading_intelligence import enrich_research, market_regime
 
 
@@ -43,6 +45,20 @@ class TradingIntelligenceTests(unittest.TestCase):
             [candidate], "Positive", universe_median_change=1.5
         )[0]
         self.assertEqual(result["Relative strength vs universe"], 2.5)
+
+    def test_backtest_resolves_same_bar_stop_and_target_conservatively(self):
+        bars = pd.DataFrame([{
+            "Open": 100.0, "High": 105.0, "Low": 97.0, "Close": 101.0
+        }])
+        result = _simulate_exit(bars, 0, 100.0, 98.0, 104.0, 1)
+        self.assertEqual(result, (0, 98.0, "stop (stop-first ambiguity rule)"))
+
+    def test_backtest_uses_target_when_stop_is_not_touched(self):
+        bars = pd.DataFrame([{
+            "Open": 100.0, "High": 105.0, "Low": 99.0, "Close": 103.0
+        }])
+        result = _simulate_exit(bars, 0, 100.0, 98.0, 104.0, 1)
+        self.assertEqual(result, (0, 104.0, "2R target"))
 
     def test_missing_fields_are_safe(self):
         result = enrich_research([{}])[0]
