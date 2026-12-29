@@ -206,6 +206,37 @@ def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
     if not rows:
         return progress, None, "No successful analysis records are available yet."
     df = pd.DataFrame(rows)
+    # Enrich the raw checkpoint rows so the Streamlit pages and API-facing
+    # candidate loader use the same explainable research methodology.
+    from trading_intelligence import enrich_research
+    changes = pd.to_numeric(df.get("change_pct", pd.Series(0, index=df.index)), errors="coerce").fillna(0)
+    advancing = int((changes > 0).sum())
+    declining = int((changes < 0).sum())
+    breadth_ratio = advancing / declining if declining else None
+    breadth_class = ("Positive" if breadth_ratio is not None and breadth_ratio >= 1.5
+                     else "Negative" if breadth_ratio is not None and breadth_ratio <= 0.67
+                     else "Mixed" if breadth_ratio is not None else "—")
+    research_input = []
+    for _, item in df.iterrows():
+        research_input.append({
+            "Trend": "UP" if bool(item.get("trend_up", False)) else "NOT CONFIRMED",
+            "Breakout": bool(item.get("breakout20", False)),
+            "Volume ratio": item.get("volume_ratio", 0),
+            "RSI": item.get("rsi14", 50),
+            "Risk/reward": ((float(item.get("target1", 0)) - float(item.get("entry", 0))) /
+                            (float(item.get("entry", 0)) - float(item.get("stop_loss", 0)))
+                            if float(item.get("entry", 0)) > float(item.get("stop_loss", 0)) else 0),
+            "Price": item.get("price", 0),
+            "_SMA20": item.get("sma20", 0),
+            "Change %": item.get("change_pct", 0),
+        })
+    enriched = enrich_research(research_input, breadth_class)
+    df["research_score"] = [x["Research score"] for x in enriched]
+    df["research_stars"] = [x["Research stars"] for x in enriched]
+    df["market_regime"] = [x["Market regime"] for x in enriched]
+    df["relative_strength"] = [x["Relative strength vs universe"] for x in enriched]
+    df["entry_research"] = [x["Entry research"] for x in enriched]
+    df["research_flags"] = [x["Research flags"] for x in enriched]
     latest_session = _as_date(scan_date)
     if latest_session:
         # Never present an old or undated per-stock close as if it belongs to
