@@ -218,6 +218,18 @@ def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
                 f"The checkpoint says {scan_date}, but its saved stock prices are older. "
                 "Those stale rows are being withheld until the official scanner republishes current-session data."
             )
+    # Classify market breadth from all current-session analysed stocks,
+    # before score, entry, RR and RSI filters narrow the candidate list.
+    breadth_changes = pd.to_numeric(
+        df.get("change_pct", pd.Series(0, index=df.index)), errors="coerce"
+    ).dropna()
+    breadth_advancing = int((breadth_changes > 0).sum())
+    breadth_declining = int((breadth_changes < 0).sum())
+    breadth_ratio = breadth_advancing / breadth_declining if breadth_declining else None
+    breadth_class = (("Positive" if breadth_ratio >= 1.5 else
+                      "Negative" if breadth_ratio <= 0.67 else "Mixed")
+                     if breadth_ratio is not None else "—")
+
     required = ["symbol", "exchange", "price", "entry", "stop_loss", "target1", "target2", "target3", "score"]
     missing = [c for c in required if c not in df.columns]
     if missing:
@@ -229,13 +241,6 @@ def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
     # Enrich the raw checkpoint rows so the Streamlit pages and API-facing
     # candidate loader use the same explainable research methodology.
     from trading_intelligence import enrich_research
-    changes = pd.to_numeric(df.get("change_pct", pd.Series(0, index=df.index)), errors="coerce").fillna(0)
-    advancing = int((changes > 0).sum())
-    declining = int((changes < 0).sum())
-    breadth_ratio = advancing / declining if declining else None
-    breadth_class = ("Positive" if breadth_ratio is not None and breadth_ratio >= 1.5
-                     else "Negative" if breadth_ratio is not None and breadth_ratio <= 0.67
-                     else "Mixed" if breadth_ratio is not None else "—")
     def _research_number(value, default=0.0):
         try:
             number = float(value)
