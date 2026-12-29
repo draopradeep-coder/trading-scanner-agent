@@ -70,7 +70,7 @@ frame = frame.sort_values(
 st.metric("Next-session watchlist", len(frame))
 st.caption(
     f"Official scan date: {progress.get('scan_date', 'unknown')} · "
-    "Daily filters: score ≥55, target-1 reward/risk ≥1.5R and RSI ≤75 where available."
+    "Daily filters: score ≥55, target-2 reward/risk ≥1.5R and RSI ≤75 where available."
 )
 
 columns = [
