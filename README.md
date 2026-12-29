@@ -80,6 +80,44 @@ bash scan_all_mac.command --batch-size 200 --workers 6 --retry-rounds 2
 
 
 
+## Official NSE/BSE walk-forward research backtest
+
+The separate walk-forward research backtest uses only official NSE+BSE UDiFF
+daily archives. It is manual-only and does not run during normal app deploys or
+the scheduled full-universe scanner.
+
+To run it against this research branch:
+
+1. Open the repository's **Actions** tab.
+2. Select **Official EOD Walk-Forward Backtest**.
+3. Choose **Run workflow**, select branch
+   `feature/research-intelligence-layer`, and retain the defaults initially
+   (250 calendar days, 100 sessions per exchange, five-session maximum hold).
+4. Open the completed run and download the
+   `traderprp-official-eod-backtest` artifact.
+
+The artifact contains:
+- `backtest_results.json`: individual simulated trades and overall metrics.
+- `backtest_diagnostics.json`: performance by score, exit reason and month;
+  gap-risk flags; extreme-return examples; and official metadata coverage.
+
+**Metadata coverage is reported twice:** source-history coverage counts every
+normalized row downloaded from each exchange, while trade coverage counts only
+simulated trades. Unknown or missing metadata is retained as unknown; it is not
+assumed to be equity. Review source-history coverage before trusting instrument
+type/series group comparisons.
+
+The simulation enters at the next available session open after a completed
+daily-close signal. It uses gross returns: brokerage, taxes, spread and market
+impact are excluded. Same-bar stop/target ambiguity is resolved stop-first.
+Daily bhavcopy is not corporate-action adjusted, and large overnight gaps and
+extreme R outliers require manual review. The no-gap-exit metric is sensitivity
+analysis only, not a realistic alternative result.
+
+This backtest is research evidence, not a profitability claim or a live entry
+signal. Do not use its results to enable production recommendations until the
+data-quality review and out-of-sample validation are complete.
+
 ## Official NSE MCP research panel
 
 The dashboard includes a separate **NSE MCP research** page that discovers tools
