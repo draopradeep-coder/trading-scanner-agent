@@ -28,11 +28,15 @@ def build_diagnostics(report):
     by_score = defaultdict(list)
     by_exit = defaultdict(list)
     by_month = defaultdict(list)
+    by_instrument_type = defaultdict(list)
+    by_series = defaultdict(list)
     risk_pct = []
     for trade in trades:
         by_score[str(trade.get("signal_score", "unknown"))].append(trade)
         by_exit[str(trade.get("exit_reason", "unknown"))].append(trade)
         by_month[str(trade.get("signal_date", "unknown"))[:7]].append(trade)
+        by_instrument_type[str(trade.get("instrument_type") or "unknown")].append(trade)
+        by_series[str(trade.get("series") or "unknown")].append(trade)
         entry = float(trade.get("entry") or 0)
         stop = float(trade.get("stop") or 0)
         if entry > 0 and stop > 0:
@@ -83,6 +87,12 @@ def build_diagnostics(report):
         "by_signal_score": {key: summarize(value) for key, value in sorted(by_score.items())},
         "by_exit_reason": {key: summarize(value) for key, value in sorted(by_exit.items())},
         "by_signal_month": {key: summarize(value) for key, value in sorted(by_month.items())},
+        "by_official_instrument_type": {
+            key: summarize(value) for key, value in sorted(by_instrument_type.items())
+        },
+        "by_exchange_series": {
+            key: summarize(value) for key, value in sorted(by_series.items())
+        },
         "risk_pct_of_entry_quantiles": quantiles,
         "extreme_r_examples_abs_over_5": [
             trade for trade in outliers
@@ -92,6 +102,7 @@ def build_diagnostics(report):
             "Gross returns; transaction costs, taxes, spread and market impact are excluded.",
             "Each security is simulated independently; this is not a portfolio-capital backtest.",
             "Official bhavcopy OHLCV is not corporate-action adjusted by this research script.",
+            "Instrument type and series are reported from exchange rows; unknown metadata is not silently classified as equity.",
             "Large overnight gaps (absolute 20% or more) are flagged, not assumed to be corporate actions.",
             "The no-gap-exit figure is sensitivity analysis only and is not a realistic tradable result.",
             "Extreme R outliers and large overnight gaps require manual data-quality and corporate-action review.",
