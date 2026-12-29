@@ -27,12 +27,16 @@ def test_nse_udiff_rows_normalize_to_symbol_ohlcv():
         "LwPric": "1490",
         "ClsPric": "1510",
         "TtlTradgVol": "123456",
+        "FinInstrmTp": "STK",
+        "ISIN": "INE002A01018",
     }])
     result = normalize_exchange_bhavcopy(raw, "NSE", date(2026, 12, 3))
     assert len(result) == 1
     assert result.iloc[0]["Symbol"] == "RELIANCE"
     assert result.iloc[0]["Close"] == 1510
     assert result.iloc[0]["Volume"] == 123456
+    assert result.iloc[0]["InstrumentType"] == "STK"
+    assert result.iloc[0]["ISIN"] == "INE002A01018"
 
 
 def test_bse_udiff_uses_financial_instrument_id_for_scrip_code():
