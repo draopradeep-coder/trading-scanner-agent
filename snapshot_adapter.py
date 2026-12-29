@@ -113,6 +113,7 @@ def build_app_snapshot(progress):
             "Reason": "; ".join(reasons),
             "Risks": "; ".join(str(x) for x in warnings) or "Daily-bar reference; wait for live confirmation",
             "Data time": result.get("data_date", progress.get("scan_date", "")),
+            "_SMA20": _num(result.get("sma20")),
         })
     # Prefer a genuinely new or improving setup over an unchanged repeat
     # when quality is otherwise close. This is a small tie-break penalty, not
@@ -140,6 +141,12 @@ def build_app_snapshot(progress):
     breadth_class = ("—" if not changes or not declining else
                      "Positive" if ad_ratio >= 1.5 else
                      "Negative" if ad_ratio <= 0.67 else "Mixed")
+    # Add a transparent research ranking using only verified daily OHLCV fields.
+    from trading_intelligence import enrich_research
+    analysed = enrich_research(analysed, breadth_class)
+    analysed.sort(key=lambda row: (row.get("Research score", 0), ranking_key(row)), reverse=True)
+    for row in analysed:
+        row.pop("_SMA20", None)
     total = max(int(_num(progress.get("universe_total"))), len(records))
     done = sum(1 for r in records.values() if isinstance(r, dict) and r.get("status") in ("analyzed", "failed"))
     pending = max(total-done, 0)
