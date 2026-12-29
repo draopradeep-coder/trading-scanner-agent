@@ -236,19 +236,28 @@ def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
     breadth_class = ("Positive" if breadth_ratio is not None and breadth_ratio >= 1.5
                      else "Negative" if breadth_ratio is not None and breadth_ratio <= 0.67
                      else "Mixed" if breadth_ratio is not None else "—")
+    def _research_number(value, default=0.0):
+        try:
+            number = float(value)
+            return number if pd.notna(number) else default
+        except (TypeError, ValueError):
+            return default
+
     research_input = []
     for _, item in df.iterrows():
+        entry_value = _research_number(item.get("entry"))
+        stop_value = _research_number(item.get("stop_loss"))
+        target_value = _research_number(item.get("target1"))
+        risk_reward = (target_value - entry_value) / (entry_value - stop_value) if entry_value > stop_value else 0
         research_input.append({
             "Trend": "UP" if bool(item.get("trend_up", False)) else "NOT CONFIRMED",
             "Breakout": bool(item.get("breakout20", False)),
-            "Volume ratio": item.get("volume_ratio", 0),
-            "RSI": item.get("rsi14", 50),
-            "Risk/reward": ((float(item.get("target1", 0)) - float(item.get("entry", 0))) /
-                            (float(item.get("entry", 0)) - float(item.get("stop_loss", 0)))
-                            if float(item.get("entry", 0)) > float(item.get("stop_loss", 0)) else 0),
-            "Price": item.get("price", 0),
-            "_SMA20": item.get("sma20", 0),
-            "Change %": item.get("change_pct", 0),
+            "Volume ratio": _research_number(item.get("volume_ratio")),
+            "RSI": _research_number(item.get("rsi14"), 50),
+            "Risk/reward": risk_reward,
+            "Price": _research_number(item.get("price")),
+            "_SMA20": _research_number(item.get("sma20")),
+            "Change %": _research_number(item.get("change_pct")),
         })
     enriched = enrich_research(research_input, breadth_class)
     df["research_score"] = [x["Research score"] for x in enriched]
