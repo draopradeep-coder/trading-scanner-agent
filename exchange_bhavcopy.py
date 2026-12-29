@@ -105,15 +105,15 @@ def normalize_exchange_bhavcopy(raw: pd.DataFrame, exchange: str, trade_date: da
             f"{exchange} archive date mismatch: requested {trade_date.isoformat()}, "
             f"received {observed}"
         )
-    out["Series"] = raw[series_col].astype(str).str.strip().str.upper() if series_col is not None else ""
-    out["InstrumentType"] = (
-        raw[instrument_type_col].astype(str).str.strip().str.upper()
-        if instrument_type_col is not None else ""
-    )
-    out["ISIN"] = (
-        raw[isin_col].astype(str).str.strip().str.upper()
-        if isin_col is not None else ""
-    )
+    def metadata_values(column):
+        if column is None:
+            return pd.Series("", index=raw.index, dtype="object")
+        values = raw[column].fillna("").astype(str).str.strip().str.upper()
+        return values.replace({"NAN": "", "NONE": "", "NULL": ""})
+
+    out["Series"] = metadata_values(series_col)
+    out["InstrumentType"] = metadata_values(instrument_type_col)
+    out["ISIN"] = metadata_values(isin_col)
     for name, column in fields.items():
         out[name] = pd.to_numeric(raw[column], errors="coerce")
     out = out.dropna(subset=["Date", "Open", "High", "Low", "Close", "Volume"])
