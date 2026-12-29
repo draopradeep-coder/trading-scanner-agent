@@ -147,6 +147,9 @@ def walk_forward_swing_backtest(market_history: dict[str, pd.DataFrame],
             )
             trades.append({
                 "security": key,
+                "series": str(signal.get("Series", "") or ""),
+                "instrument_type": str(signal.get("InstrumentType", "") or ""),
+                "isin": str(signal.get("ISIN", "") or ""),
                 "signal_date": pd.Timestamp(signal["Date"]).date().isoformat(),
                 "entry_date": pd.Timestamp(data.iloc[entry_index]["Date"]).date().isoformat(),
                 "exit_date": pd.Timestamp(exit_bar["Date"]).date().isoformat(),
