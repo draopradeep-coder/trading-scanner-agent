@@ -206,6 +206,26 @@ def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
     if not rows:
         return progress, None, "No successful analysis records are available yet."
     df = pd.DataFrame(rows)
+    latest_session = _as_date(scan_date)
+    if latest_session:
+        # Never present an old or undated per-stock close as if it belongs to
+        # the latest exchange session. Legacy checkpoints may encode dates as epoch-us.
+        raw_dates = df["data_date"] if "data_date" in df.columns else pd.Series(None, index=df.index)
+        row_dates = raw_dates.map(_as_date)
+        df = df[row_dates.ge(latest_session)].copy()
+        if df.empty:
+            return progress, None, (
+                f"The checkpoint says {scan_date}, but its saved stock prices are older. "
+                "Those stale rows are being withheld until the official scanner republishes current-session data."
+            )
+    required = ["symbol", "exchange", "price", "entry", "stop_loss", "target1", "target2", "target3", "score"]
+    missing = [c for c in required if c not in df.columns]
+    if missing:
+        return progress, None, "Missing saved fields: " + ", ".join(missing)
+    df = df.dropna(subset=["price", "entry", "stop_loss", "target1", "target2", "target3", "score"]).copy()
+    df = df[(df.entry > df.stop_loss) & (df.target1 > df.entry) & (df.score >= min_score)].copy()
+    if df.empty:
+        return progress, None, f"No valid setups with score >= {min_score}."
     # Enrich the raw checkpoint rows so the Streamlit pages and API-facing
     # candidate loader use the same explainable research methodology.
     from trading_intelligence import enrich_research
@@ -237,26 +257,6 @@ def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
     df["relative_strength"] = [x["Relative strength vs universe"] for x in enriched]
     df["entry_research"] = [x["Entry research"] for x in enriched]
     df["research_flags"] = [x["Research flags"] for x in enriched]
-    latest_session = _as_date(scan_date)
-    if latest_session:
-        # Never present an old or undated per-stock close as if it belongs to
-        # the latest exchange session. Legacy checkpoints may encode dates as epoch-us.
-        raw_dates = df["data_date"] if "data_date" in df.columns else pd.Series(None, index=df.index)
-        row_dates = raw_dates.map(_as_date)
-        df = df[row_dates.ge(latest_session)].copy()
-        if df.empty:
-            return progress, None, (
-                f"The checkpoint says {scan_date}, but its saved stock prices are older. "
-                "Those stale rows are being withheld until the official scanner republishes current-session data."
-            )
-    required = ["symbol", "exchange", "price", "entry", "stop_loss", "target1", "target2", "target3", "score"]
-    missing = [c for c in required if c not in df.columns]
-    if missing:
-        return progress, None, "Missing saved fields: " + ", ".join(missing)
-    df = df.dropna(subset=["price", "entry", "stop_loss", "target1", "target2", "target3", "score"]).copy()
-    df = df[(df.entry > df.stop_loss) & (df.target1 > df.entry) & (df.score >= min_score)].copy()
-    if df.empty:
-        return progress, None, f"No valid setups with score >= {min_score}."
     risk = df.entry - df.stop_loss
     for n in (1, 2, 3):
         df[f"rr_t{n}"] = (df[f"target{n}"] - df.entry) / risk
