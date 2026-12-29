@@ -221,21 +221,21 @@ def load_exchange_history(
     with ThreadPoolExecutor(max_workers=6) as pool:
         for offset in range(0, len(dates), batch_size):
             batch_dates = dates[offset:offset + batch_size]
-            pending = []
+            pending = {}
             for trade_date in batch_dates:
                 for exchange in ("NSE", "BSE"):
                     if len(session_dates[exchange]) < minimum_sessions:
-                        pending.append(pool.submit(download_one, exchange, trade_date))
+                        future = pool.submit(download_one, exchange, trade_date)
+                        pending[future] = exchange
             for future in as_completed(pending):
+                exchange = pending[future]
                 try:
                     frame = future.result()
                     if frame is not None and not frame.empty:
-                        exchange = str(frame["Exchange"].iloc[0])
                         frames[exchange].append(frame)
                         session_dates[exchange].add(pd.Timestamp(frame["Date"].max()).date())
                 except Exception as exc:
-                    failures["NSE"].append(str(exc))
-                    failures["BSE"].append(str(exc))
+                    failures[exchange].append(str(exc))
             if all(len(session_dates[name]) >= minimum_sessions for name in ("NSE", "BSE")):
                 break
 
