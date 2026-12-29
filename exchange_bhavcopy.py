@@ -11,6 +11,7 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import pandas as pd
 import requests
@@ -202,26 +203,41 @@ def load_exchange_history(
             dates.append(current)
         current -= timedelta(days=1)
 
-    session = requests.Session()
     frames = {"NSE": [], "BSE": []}
     session_dates = {"NSE": set(), "BSE": set()}
     failures = {"NSE": [], "BSE": []}
-    try:
-        for trade_date in dates:
-            for exchange in ("NSE", "BSE"):
-                if len(session_dates[exchange]) >= minimum_sessions:
-                    continue
+
+    def download_one(exchange: str, trade_date: date):
+        # Each worker owns its Session; requests.Session is not shared across
+        # threads. Small date batches bound excess downloads after an exchange
+        # has reached the requested history depth.
+        with requests.Session() as day_session:
+            return _download_day(day_session, exchange, trade_date)
+
+    # Exchange archives are independent. Fetch five weekdays at a time with a
+    # small worker pool instead of serially waiting on every holiday/404 URL.
+    # At most five surplus dates per exchange are downloaded in the final batch.
+    batch_size = 5
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for offset in range(0, len(dates), batch_size):
+            batch_dates = dates[offset:offset + batch_size]
+            pending = []
+            for trade_date in batch_dates:
+                for exchange in ("NSE", "BSE"):
+                    if len(session_dates[exchange]) < minimum_sessions:
+                        pending.append(pool.submit(download_one, exchange, trade_date))
+            for future in as_completed(pending):
                 try:
-                    frame = _download_day(session, exchange, trade_date)
+                    frame = future.result()
                     if frame is not None and not frame.empty:
+                        exchange = str(frame["Exchange"].iloc[0])
                         frames[exchange].append(frame)
                         session_dates[exchange].add(pd.Timestamp(frame["Date"].max()).date())
                 except Exception as exc:
-                    failures[exchange].append(str(exc))
+                    failures["NSE"].append(str(exc))
+                    failures["BSE"].append(str(exc))
             if all(len(session_dates[name]) >= minimum_sessions for name in ("NSE", "BSE")):
                 break
-    finally:
-        session.close()
 
     insufficient = {
         name: len(session_dates[name]) for name in ("NSE", "BSE")
