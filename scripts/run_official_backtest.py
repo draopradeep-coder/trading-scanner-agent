@@ -19,37 +19,37 @@ def summarize_source_history_metadata(history):
     """Measure exchange metadata coverage across every normalized history row."""
     exchanges = {}
     totals = {"rows": 0, "securities": len(history)}
-    fields = ("InstrumentType", "Series", "ISIN")
+    fields = {"InstrumentType": "instrument_type", "Series": "series", "ISIN": "isin"}
 
     for security, frame in history.items():
         exchange = str(security).split(":", 1)[0].upper()
         bucket = exchanges.setdefault(exchange, {
             "rows": 0, "securities": 0,
-            **{f"with_{field.lower()}": 0 for field in fields},
+            **{f"with_{label}": 0 for label in fields.values()},
         })
         bucket["securities"] += 1
-        for field in fields:
+        for field, label in fields.items():
             if field not in frame.columns:
                 continue
             values = frame[field].fillna("").astype(str).str.strip()
-            bucket[f"with_{field.lower()}"] += int(values.ne("").sum())
+            bucket[f"with_{label}"] += int(values.ne("").sum())
         bucket["rows"] += len(frame)
 
     for bucket in exchanges.values():
-        for field in fields:
-            key = f"with_{field.lower()}"
-            bucket[f"{field.lower()}_pct"] = (
+        for label in fields.values():
+            key = f"with_{label}"
+            bucket[f"{label}_pct"] = (
                 round(bucket[key] / bucket["rows"] * 100, 2)
                 if bucket["rows"] else None
             )
         totals["rows"] += bucket["rows"]
-        for field in fields:
-            key = f"with_{field.lower()}"
+        for label in fields.values():
+            key = f"with_{label}"
             totals[key] = totals.get(key, 0) + bucket[key]
 
-    for field in fields:
-        key = f"with_{field.lower()}"
-        totals[f"{field.lower()}_pct"] = (
+    for label in fields.values():
+        key = f"with_{label}"
+        totals[f"{label}_pct"] = (
             round(totals[key] / totals["rows"] * 100, 2)
             if totals["rows"] else None
         )
