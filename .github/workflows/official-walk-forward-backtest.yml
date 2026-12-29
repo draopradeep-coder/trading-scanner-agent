@@ -56,10 +56,12 @@ jobs:
             --lookback-calendar-days "${LOOKBACK_DAYS:-250}" \
             --minimum-sessions "${MINIMUM_SESSIONS:-100}" \
             --max-holding-sessions "${MAX_HOLDING_SESSIONS:-5}"
-      - name: Upload backtest report
+      - name: Analyze backtest quality and performance
+        run: python scripts/analyze_backtest_report.py
+      - name: Upload backtest reports
         uses: actions/upload-artifact@v4
         with:
           name: traderprp-official-eod-backtest
-          path: backtest_results.json
+          path: |\n            backtest_results.json\n            backtest_diagnostics.json
           if-no-files-found: error
           retention-days: 30
