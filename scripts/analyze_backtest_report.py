@@ -106,6 +106,7 @@ def build_diagnostics(report):
         "by_signal_score": {key: summarize(value) for key, value in sorted(by_score.items())},
         "by_exit_reason": {key: summarize(value) for key, value in sorted(by_exit.items())},
         "by_signal_month": {key: summarize(value) for key, value in sorted(by_month.items())},
+        "source_history_metadata_coverage": report.get("source_history_metadata_coverage"),
         "official_metadata_coverage": {
             **metadata_coverage,
             "instrument_type_pct": round(metadata_coverage["with_instrument_type"] / len(trades) * 100, 2) if trades else None,
@@ -132,6 +133,7 @@ def build_diagnostics(report):
             "Each security is simulated independently; this is not a portfolio-capital backtest.",
             "Official bhavcopy OHLCV is not corporate-action adjusted by this research script.",
             "Instrument type and series are reported from exchange rows; unknown metadata is not silently classified as equity.",
+            "Source-history metadata coverage counts every normalized history row; trade metadata coverage counts only simulated trades.",
             "Large overnight gaps (absolute 20% or more) are flagged, not assumed to be corporate actions.",
             "The no-gap-exit figure is sensitivity analysis only and is not a realistic tradable result.",
             "Extreme R outliers and large overnight gaps require manual data-quality and corporate-action review.",
