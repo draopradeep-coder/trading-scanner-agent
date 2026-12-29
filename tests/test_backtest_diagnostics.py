@@ -7,6 +7,11 @@ class BacktestDiagnosticsTests(unittest.TestCase):
     def test_reports_overall_and_gap_adjusted_summary(self):
         report = {
             "data_source": "NSE+BSE official UDiFF bhavcopy",
+            "source_history_metadata_coverage": {
+                "scope": "all_normalized_history_rows_not_only_traded_signals",
+                "totals": {"rows": 100, "with_isin": 95, "isin_pct": 95.0},
+                "by_exchange": {},
+            },
             "trades": [
                 {"r_multiple": 2.0, "signal_score": 65, "exit_reason": "2R target",
                  "signal_date": "2026-01-02", "entry": 100.0, "stop": 98.0,
@@ -34,6 +39,9 @@ class BacktestDiagnosticsTests(unittest.TestCase):
         self.assertEqual(result["by_official_instrument_type"]["DEBT"]["trade_count"], 1)
         self.assertEqual(result["by_exchange_and_series"]["NSE:EQ"]["trade_count"], 1)
         self.assertEqual(result["by_exchange_and_instrument_type"]["BSE:DEBT"]["trade_count"], 1)
+        self.assertEqual(
+            result["source_history_metadata_coverage"]["totals"]["rows"], 100
+        )
         coverage = result["official_metadata_coverage"]
         self.assertEqual(coverage["with_instrument_type"], 2)
         self.assertEqual(coverage["with_series"], 2)
