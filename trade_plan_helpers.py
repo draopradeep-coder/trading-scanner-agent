@@ -225,6 +225,7 @@ def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
     ).dropna()
     breadth_advancing = int((breadth_changes > 0).sum())
     breadth_declining = int((breadth_changes < 0).sum())
+    universe_median_change = float(breadth_changes.median()) if not breadth_changes.empty else 0.0
     breadth_ratio = breadth_advancing / breadth_declining if breadth_declining else None
     breadth_class = (("Positive" if breadth_ratio >= 1.5 else
                       "Negative" if breadth_ratio <= 0.67 else "Mixed")
@@ -264,7 +265,7 @@ def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
             "_SMA20": _research_number(item.get("sma20")),
             "Change %": _research_number(item.get("change_pct")),
         })
-    enriched = enrich_research(research_input, breadth_class)
+    enriched = enrich_research(research_input, breadth_class, universe_median_change=universe_median_change)
     df["research_score"] = [x["Research score"] for x in enriched]
     df["research_stars"] = [x["Research stars"] for x in enriched]
     df["market_regime"] = [x["Market regime"] for x in enriched]
