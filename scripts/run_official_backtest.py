@@ -3,7 +3,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
+
+# Direct script execution puts scripts/ first on sys.path; add repository root.
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from exchange_bhavcopy import load_exchange_history
 from walk_forward_backtest import walk_forward_swing_backtest
