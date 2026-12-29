@@ -30,13 +30,32 @@ def build_diagnostics(report):
     by_month = defaultdict(list)
     by_instrument_type = defaultdict(list)
     by_series = defaultdict(list)
+    by_exchange_instrument_type = defaultdict(list)
+    by_exchange_series = defaultdict(list)
+    metadata_coverage = {
+        "trades": len(trades),
+        "with_instrument_type": 0,
+        "with_series": 0,
+        "with_isin": 0,
+        "with_all_three": 0,
+    }
     risk_pct = []
     for trade in trades:
         by_score[str(trade.get("signal_score", "unknown"))].append(trade)
         by_exit[str(trade.get("exit_reason", "unknown"))].append(trade)
         by_month[str(trade.get("signal_date", "unknown"))[:7]].append(trade)
-        by_instrument_type[str(trade.get("instrument_type") or "unknown")].append(trade)
-        by_series[str(trade.get("series") or "unknown")].append(trade)
+        instrument_type = str(trade.get("instrument_type") or "").strip().upper()
+        series = str(trade.get("series") or "").strip().upper()
+        isin = str(trade.get("isin") or "").strip().upper()
+        exchange = str(trade.get("exchange") or str(trade.get("security", "")).split(":", 1)[0] or "unknown").upper()
+        by_instrument_type[instrument_type or "unknown"].append(trade)
+        by_series[series or "unknown"].append(trade)
+        by_exchange_instrument_type[f"{exchange}:{instrument_type or 'unknown'}"].append(trade)
+        by_exchange_series[f"{exchange}:{series or 'unknown'}"].append(trade)
+        metadata_coverage["with_instrument_type"] += bool(instrument_type)
+        metadata_coverage["with_series"] += bool(series)
+        metadata_coverage["with_isin"] += bool(isin)
+        metadata_coverage["with_all_three"] += bool(instrument_type and series and isin)
         entry = float(trade.get("entry") or 0)
         stop = float(trade.get("stop") or 0)
         if entry > 0 and stop > 0:
@@ -87,11 +106,21 @@ def build_diagnostics(report):
         "by_signal_score": {key: summarize(value) for key, value in sorted(by_score.items())},
         "by_exit_reason": {key: summarize(value) for key, value in sorted(by_exit.items())},
         "by_signal_month": {key: summarize(value) for key, value in sorted(by_month.items())},
+        "official_metadata_coverage": {
+            **metadata_coverage,
+            "instrument_type_pct": round(metadata_coverage["with_instrument_type"] / len(trades) * 100, 2) if trades else None,
+            "series_pct": round(metadata_coverage["with_series"] / len(trades) * 100, 2) if trades else None,
+            "isin_pct": round(metadata_coverage["with_isin"] / len(trades) * 100, 2) if trades else None,
+            "all_three_pct": round(metadata_coverage["with_all_three"] / len(trades) * 100, 2) if trades else None,
+        },
         "by_official_instrument_type": {
             key: summarize(value) for key, value in sorted(by_instrument_type.items())
         },
-        "by_exchange_series": {
-            key: summarize(value) for key, value in sorted(by_series.items())
+        "by_exchange_and_instrument_type": {
+            key: summarize(value) for key, value in sorted(by_exchange_instrument_type.items())
+        },
+        "by_exchange_and_series": {
+            key: summarize(value) for key, value in sorted(by_exchange_series.items())
         },
         "risk_pct_of_entry_quantiles": quantiles,
         "extreme_r_examples_abs_over_5": [
@@ -125,6 +154,7 @@ def main():
         "gap_exit_sensitivity_only": diagnostics["gap_exit_sensitivity_only_not_a_realistic_result"],
         "large_overnight_gap_count": diagnostics["trades_with_large_overnight_gap_for_manual_review"]["count"],
         "extreme_outlier_examples": len(diagnostics["extreme_r_examples_abs_over_5"]),
+        "official_metadata_coverage": diagnostics["official_metadata_coverage"],
     }, indent=2))
 
 
