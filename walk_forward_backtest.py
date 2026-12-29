@@ -135,16 +135,31 @@ def walk_forward_swing_backtest(market_history: dict[str, pd.DataFrame],
             if risk_at_entry <= 0:
                 continue
             r_multiple = (exit_price - entry) / risk_at_entry
+            exit_bar = data.iloc[exit_index]
+            previous_close = (
+                float(data.iloc[exit_index - 1]["Close"]) if exit_index > 0 else float("nan")
+            )
+            entry_gap_pct = (entry / price - 1.0) * 100.0
+            exit_open = float(exit_bar["Open"])
+            exit_open_gap_pct = (
+                (exit_open / previous_close - 1.0) * 100.0
+                if math.isfinite(previous_close) and previous_close > 0 else None
+            )
             trades.append({
                 "security": key,
                 "signal_date": pd.Timestamp(signal["Date"]).date().isoformat(),
                 "entry_date": pd.Timestamp(data.iloc[entry_index]["Date"]).date().isoformat(),
-                "exit_date": pd.Timestamp(data.iloc[exit_index]["Date"]).date().isoformat(),
+                "exit_date": pd.Timestamp(exit_bar["Date"]).date().isoformat(),
                 "signal_close": round(price, 4),
                 "entry": round(entry, 4),
+                "entry_gap_pct": round(entry_gap_pct, 3),
+                "entry_risk_pct": round((entry - stop) / entry * 100.0, 3),
                 "stop": round(stop, 4),
                 "target_2r": round(target, 4),
                 "exit": round(exit_price, 4),
+                "exit_open": round(exit_open, 4),
+                "exit_previous_close": round(previous_close, 4) if math.isfinite(previous_close) else None,
+                "exit_open_gap_pct": round(exit_open_gap_pct, 3) if exit_open_gap_pct is not None else None,
                 "r_multiple": round(r_multiple, 4),
                 "exit_reason": reason,
                 "signal_score": score,
