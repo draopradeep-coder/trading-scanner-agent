@@ -59,7 +59,8 @@ def render_live_suggestions():
     nse["volume_ratio"] = pd.to_numeric(nse["volume_ratio"], errors="coerce").fillna(0) if "volume_ratio" in nse.columns else 0.0
     nse["price"] = pd.to_numeric(nse.get("price"), errors="coerce").fillna(0)
     nse["intraday_priority"] = (
-        nse["score"]
+        pd.to_numeric(nse.get("research_score", nse["score"]), errors="coerce").fillna(0) * 0.5
+        + nse["score"] * 0.5
         + nse["volume_ratio"].clip(0, 5) * 3
         + pd.to_numeric(nse["breakout20"] if "breakout20" in nse.columns else pd.Series(0, index=nse.index), errors="coerce").fillna(0) * 5
         + pd.to_numeric(nse["trend_up"] if "trend_up" in nse.columns else pd.Series(0, index=nse.index), errors="coerce").fillna(0) * 5
@@ -132,7 +133,7 @@ def render_live_suggestions():
     else:
         st.success(f"{len(setups)} candidate(s) currently pass the live strategy checks. These are research signals, not orders.")
     
-    columns = ["company_name", "symbol", "status", "score", "price", "vwap", "opening_high", "volume_ratio", "entry", "stop_loss", "target1", "target2", "target3", "age_min", "feed_time", "reason"]
+    columns = ["company_name", "symbol", "status", "score", "research_score", "research_stars", "market_regime", "relative_strength", "price", "vwap", "opening_high", "volume_ratio", "entry", "stop_loss", "target1", "target2", "target3", "age_min", "feed_time", "reason"]
     st.dataframe(results[[column for column in columns if column in results.columns]], width="stretch", hide_index=True)
     
     st.subheader("Top 10 shortlist · quality filters")
