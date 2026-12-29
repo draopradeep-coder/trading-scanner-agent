@@ -276,11 +276,11 @@ def load_trade_plan_candidates(limit=200, min_score=40, min_rr=1.5, max_rsi=75):
     for n in (1, 2, 3):
         df[f"rr_t{n}"] = (df[f"target{n}"] - df.entry) / risk
     df["rsi14"] = pd.to_numeric(df.get("rsi14", pd.Series(index=df.index, dtype=float)), errors="coerce")
-    df = df[df.rr_t1 >= min_rr].copy()
+    df = df[df.rr_t2 >= min_rr].copy()
     if "rsi14" in df.columns:
         df = df[df.rsi14.isna() | (df.rsi14 <= max_rsi)].copy()
     if df.empty:
-        return progress, None, f"No setups pass minimum {min_rr:.1f}R target-1 and RSI <= {max_rsi} (missing RSI retained)."
+        return progress, None, f"No setups pass minimum {min_rr:.1f}R target-2 and RSI <= {max_rsi} (missing RSI retained)."
     df["stars"] = df.score.apply(lambda s: "★★★★★" if s >= 85 else "★★★★☆" if s >= 70 else "★★★☆☆" if s >= 55 else "★★☆☆☆")
     sort_cols = [c for c in ["score", "breakout20", "volume_ratio", "trend_up"] if c in df.columns]
     if sort_cols:
