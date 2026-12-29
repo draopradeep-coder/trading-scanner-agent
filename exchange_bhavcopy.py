@@ -111,6 +111,10 @@ def normalize_exchange_bhavcopy(raw: pd.DataFrame, exchange: str, trade_date: da
     out = out[
         (out["Open"] > 0) & (out["High"] > 0) & (out["Low"] > 0)
         & (out["Close"] > 0) & (out["Volume"] >= 0)
+        # Reject internally impossible OHLC bars, but retain valid large gaps:
+        # those may be real market moves or corporate actions and need review.
+        & (out["High"] >= out[["Open", "Close", "Low"]].max(axis=1))
+        & (out["Low"] <= out[["Open", "Close", "High"]].min(axis=1))
     ]
     # Prefer EQ rows where a symbol has an EQ listing, but retain BE/BZ rows
     # for securities whose current cash series is not EQ.
