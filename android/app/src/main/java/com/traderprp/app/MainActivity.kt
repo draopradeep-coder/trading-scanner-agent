@@ -7,6 +7,8 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -21,16 +23,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +84,33 @@ private data class SnapshotMeta(
     val universe: String
 )
 
+private data class DrawerEntry(val title: String, val emoji: String)
+
+private val drawerGroups = listOf(
+    "Picks" to listOf(
+        DrawerEntry("Home", "🏠"),
+        DrawerEntry("Intraday plan", "⚡"),
+        DrawerEntry("Swing plan", "📈"),
+        DrawerEntry("Recommendations", "⭐")
+    ),
+    "My trades" to listOf(
+        DrawerEntry("Trade monitor", "🎯"),
+        DrawerEntry("Saved watchlist", "📌")
+    ),
+    "Market" to listOf(
+        DrawerEntry("Market breadth", "📊"),
+        DrawerEntry("Sector rotation", "🔄"),
+        DrawerEntry("NSE MCP research", "🌐"),
+        DrawerEntry("Intraday analyzer", "🔬"),
+        DrawerEntry("Backtest", "🧪")
+    ),
+    "System" to listOf(
+        DrawerEntry("Scanner", "📡"),
+        DrawerEntry("Stock universe", "📚"),
+        DrawerEntry("Excel utility", "📄")
+    )
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -110,9 +145,11 @@ private fun TraderPrpHome(
     var rows by remember { mutableStateOf<List<Recommendation>>(emptyList()) }
     var selectedKind by remember { mutableStateOf("intraday") }
     var selectedBudget by remember { mutableStateOf<String?>(null) }
+    var selectedPage by remember { mutableStateOf("Home") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
     fun refresh(kind: String = selectedKind, budget: String? = selectedBudget) {
         if (apiBaseUrl.isBlank()) {
@@ -129,11 +166,8 @@ private fun TraderPrpHome(
             try {
                 val result = loadSnapshot()
                 meta = result.first
-                rows = if (kind == "intraday" && budget == null) {
-                    result.second
-                } else {
-                    loadRecommendations(kind, budget)
-                }
+                rows = if (kind == "intraday" && budget == null) result.second
+                    else loadRecommendations(kind, budget)
             } catch (e: Exception) {
                 error = e.message ?: "Could not connect to the TraderPrp API."
                 rows = emptyList()
@@ -145,83 +179,190 @@ private fun TraderPrpHome(
 
     LaunchedEffect(Unit) { refresh() }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("TraderPrp", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text("TRADING INTELLIGENCE", fontSize = 10.sp, letterSpacing = 2.sp, color = Muted)
-                }
-                Text(if (meta == null) "● CONNECTING" else "● CONNECTED",
-                    color = if (meta == null) Accent else Positive, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Market overview", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Button(onClick = { refresh() }, enabled = !loading) { Text("Refresh") }
-            }
-            Box(modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    if (loading) CircularProgressIndicator(color = Accent, modifier = Modifier.height(24.dp))
-                    Text(meta?.let { "Official NSE + BSE scanner" } ?: "Scanner connection",
-                        color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text(meta?.let {
-                        "Scan date: ${it.scanDate}\nUpdated: ${it.lastUpdated}\nCoverage: ${it.analysed} / ${it.universe} analysed\nStatus: ${it.status}"
-                    } ?: "The Android app reads the existing TraderPrp scanner snapshot. No recommendations are generated on the phone.",
-                        color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-                    if (meta != null) Text(meta!!.source, color = Positive, fontSize = 11.sp)
-                    if (error != null) Text(error!!, color = Color(0xFFFF8A8A), fontSize = 12.sp)
-                }
-            }
-
-            Text("Trade plans", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ChoiceButton("INTRADAY", selectedKind == "intraday", Modifier.weight(1f)) {
-                    selectedKind = "intraday"; selectedBudget = null; refresh("intraday", null)
-                }
-                ChoiceButton("SWING", selectedKind == "swing", Modifier.weight(1f)) {
-                    selectedKind = "swing"; selectedBudget = null; refresh("swing", null)
-                }
-            }
-
-            Text("Budget filters", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BudgetButton("Under ₹500", "under_500", selectedBudget, Modifier.weight(1f)) {
-                        selectedBudget = it; refresh(selectedKind, it)
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = Color(0xFF101A2B),
+                drawerContentColor = Color.White,
+                modifier = Modifier.width(310.dp)
+            ) {
+                Text(
+                    "TraderPrp",
+                    modifier = Modifier.padding(start = 22.dp, top = 28.dp, bottom = 4.dp),
+                    color = Color.White,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "TRADING INTELLIGENCE",
+                    modifier = Modifier.padding(start = 22.dp, bottom = 20.dp),
+                    color = Muted,
+                    fontSize = 10.sp,
+                    letterSpacing = 2.sp
+                )
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    drawerGroups.forEach { (group, entries) ->
+                        Text(
+                            group,
+                            modifier = Modifier.padding(start = 12.dp, top = 17.dp, bottom = 7.dp),
+                            color = Muted,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        entries.forEach { entry ->
+                            NavigationDrawerItem(
+                                label = { Text(entry.title, fontSize = 14.sp) },
+                                icon = { Text(entry.emoji, fontSize = 19.sp) },
+                                selected = selectedPage == entry.title,
+                                onClick = {
+                                    selectedPage = entry.title
+                                    when (entry.title) {
+                                        "Home", "Intraday plan" -> {
+                                            selectedKind = "intraday"
+                                            selectedBudget = null
+                                            refresh("intraday", null)
+                                        }
+                                        "Swing plan" -> {
+                                            selectedKind = "swing"
+                                            selectedBudget = null
+                                            refresh("swing", null)
+                                        }
+                                    }
+                                    scope.launch { drawerState.close() }
+                                },
+                                colors = androidx.compose.material3.NavigationDrawerItemDefaults.colors(
+                                    selectedContainerColor = Color(0xFF394454),
+                                    selectedTextColor = Color.White,
+                                    selectedIconColor = Color.White,
+                                    unselectedTextColor = Muted,
+                                    unselectedIconColor = Muted
+                                ),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                        }
                     }
-                    BudgetButton("Under ₹1,000", "under_1000", selectedBudget, Modifier.weight(1f)) {
-                        selectedBudget = it; refresh(selectedKind, it)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BudgetButton("Under ₹2,000", "under_2000", selectedBudget, Modifier.weight(1f)) {
-                        selectedBudget = it; refresh(selectedKind, it)
-                    }
-                    BudgetButton("Above ₹2,000", "above_2000", selectedBudget, Modifier.weight(1f)) {
-                        selectedBudget = it; refresh(selectedKind, it)
-                    }
+                    Spacer(Modifier.height(14.dp))
                 }
             }
+        }
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Ink) {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(
+                        onClick = { scope.launch { drawerState.open() } },
+                        colors = ButtonDefaults.buttonColors(containerColor = Panel),
+                        shape = RoundedCornerShape(10.dp)
+                    ) { Text("☰", fontSize = 20.sp) }
+                    Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text("TraderPrp", fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(selectedPage.uppercase(), fontSize = 10.sp, letterSpacing = 1.5.sp, color = Muted)
+                    }
+                    Text(
+                        if (meta == null) "● CONNECTING" else "● CONNECTED",
+                        color = if (meta == null) Accent else Positive,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
 
-            Text(
-                if (selectedBudget == null) "Top recommendations" else "Filtered recommendations",
-                fontSize = 18.sp, fontWeight = FontWeight.SemiBold
-            )
-            if (!loading && rows.isEmpty() && error == null && meta != null) {
-                Text("No qualifying recommendations for this selection.", color = Muted, fontSize = 13.sp)
+                if (selectedPage == "Home" || selectedPage == "Intraday plan" || selectedPage == "Swing plan") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (selectedPage == "Home") "Market overview" else selectedPage,
+                            fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Button(onClick = { refresh() }, enabled = !loading) { Text("Refresh") }
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            if (loading) CircularProgressIndicator(color = Accent, modifier = Modifier.height(24.dp))
+                            Text("Official NSE + BSE scanner", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text(meta?.let {
+                                "Scan date: ${it.scanDate}\nUpdated: ${it.lastUpdated}\nCoverage: ${it.analysed} / ${it.universe} analysed\nStatus: ${it.status}"
+                            } ?: "The Android app reads the existing TraderPrp scanner snapshot. No recommendations are generated on the phone.",
+                                color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                            if (meta != null) Text(meta!!.source, color = Positive, fontSize = 11.sp)
+                            if (error != null) Text(error!!, color = Color(0xFFFF8A8A), fontSize = 12.sp)
+                        }
+                    }
+                    if (selectedPage == "Home") {
+                        Text("Trade plans", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ChoiceButton("INTRADAY", selectedKind == "intraday", Modifier.weight(1f)) {
+                                selectedKind = "intraday"; selectedBudget = null; refresh("intraday", null)
+                            }
+                            ChoiceButton("SWING", selectedKind == "swing", Modifier.weight(1f)) {
+                                selectedKind = "swing"; selectedBudget = null; refresh("swing", null)
+                            }
+                        }
+                    }
+                    Text("Budget filters", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BudgetButton("Under ₹500", "under_500", selectedBudget, Modifier.weight(1f)) {
+                                selectedBudget = it; refresh(selectedKind, it)
+                            }
+                            BudgetButton("Under ₹1,000", "under_1000", selectedBudget, Modifier.weight(1f)) {
+                                selectedBudget = it; refresh(selectedKind, it)
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BudgetButton("Under ₹2,000", "under_2000", selectedBudget, Modifier.weight(1f)) {
+                                selectedBudget = it; refresh(selectedKind, it)
+                            }
+                            BudgetButton("Above ₹2,000", "above_2000", selectedBudget, Modifier.weight(1f)) {
+                                selectedBudget = it; refresh(selectedKind, it)
+                            }
+                        }
+                    }
+                    Text(if (selectedBudget == null) "Top recommendations" else "Filtered recommendations",
+                        fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    if (!loading && rows.isEmpty() && error == null && meta != null) {
+                        Text("No qualifying recommendations for this selection.", color = Muted, fontSize = 13.sp)
+                    }
+                    rows.forEach { row -> RecommendationCard(row) }
+                    Text(
+                        "Research based on official NSE/BSE daily data. EOD levels are reference levels, not live entry signals. ${meta?.scanDate ?: ""}",
+                        color = Muted, fontSize = 11.sp, lineHeight = 16.sp
+                    )
+                } else {
+                    val detail = moduleDescription(selectedPage)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(detail.first, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                        Text(detail.second, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
+                        Text("This section is listed in the Android navigation. Its dedicated Android screen and data connection are pending; the existing web dashboard remains available for this module.",
+                            color = Color(0xFFFFC766), fontSize = 12.sp, lineHeight = 18.sp)
+                    }
+                }
             }
-            rows.forEach { row -> RecommendationCard(row) }
-            Text(
-                "Research based on official NSE/BSE daily data. EOD levels are reference levels, not live entry signals. ${meta?.scanDate ?: ""}",
-                color = Muted, fontSize = 11.sp, lineHeight = 16.sp
-            )
         }
     }
+}
+
+private fun moduleDescription(page: String): Pair<String, String> = when (page) {
+    "Recommendations" -> "Stock recommendations" to "Research-ranked stock ideas with score, setup quality, entry reference, targets and risk notes."
+    "Trade monitor" -> "Trade monitor" to "Track selected trades, planned levels and status without placing broker orders."
+    "Saved watchlist" -> "Saved watchlist" to "Keep shortlisted NSE and BSE symbols together for follow-up."
+    "Market breadth" -> "Market breadth" to "Review participation and advance/decline strength across the market."
+    "Sector rotation" -> "Sector rotation" to "Compare sector strength and identify improving or weakening groups."
+    "NSE MCP research" -> "NSE research" to "Explore exchange-sourced market research and official market information."
+    "Intraday analyzer" -> "Intraday analyzer" to "Inspect intraday price behaviour and setup conditions when supported market data is available."
+    "Backtest" -> "Strategy backtest" to "Review historical strategy performance, trade statistics and risk metrics."
+    "Scanner" -> "Scanner status" to "Check scan coverage, data freshness and official NSE/BSE source status."
+    "Stock universe" -> "Stock universe" to "Browse the supported NSE and BSE cash-equity universe."
+    "Excel utility" -> "Excel utility" to "Tools for working with scanner exports and spreadsheet-based analysis."
+    else -> page to "TraderPrp module."
 }
 
 @androidx.compose.runtime.Composable
