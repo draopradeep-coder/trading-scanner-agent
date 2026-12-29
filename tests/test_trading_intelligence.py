@@ -68,12 +68,12 @@ class TradingIntelligenceTests(unittest.TestCase):
         result = _simulate_exit(bars, 0, 100.0, 98.0, 104.0, 2)
         self.assertEqual(result, (1, 95.0, "gap through stop"))
 
-    def test_backtest_records_entry_gap_below_stop(self):
+    def test_backtest_entry_day_stop_is_a_stop_after_valid_entry(self):
         bars = pd.DataFrame([{
-            "Open": 95.0, "High": 99.0, "Low": 94.0, "Close": 97.0
+            "Open": 100.0, "High": 101.0, "Low": 97.0, "Close": 98.0
         }])
-        result = _simulate_exit(bars, 0, 95.0, 98.0, 104.0, 1)
-        self.assertEqual(result, (0, 95.0, "gap through stop"))
+        result = _simulate_exit(bars, 0, 100.0, 98.0, 104.0, 1)
+        self.assertEqual(result, (0, 98.0, "stop (stop-first ambiguity rule)"))
 
     def test_missing_fields_are_safe(self):
         result = enrich_research([{}])[0]
