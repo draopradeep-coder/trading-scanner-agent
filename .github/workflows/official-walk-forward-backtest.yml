@@ -38,11 +38,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Run official NSE/BSE archive backtest
+        env:
+          LOOKBACK_DAYS: ${{ github.event.inputs.lookback_calendar_days }}
+          MINIMUM_SESSIONS: ${{ github.event.inputs.minimum_sessions }}
+          MAX_HOLDING_SESSIONS: ${{ github.event.inputs.max_holding_sessions }}
         run: |
           python scripts/run_official_backtest.py \
-            --lookback-calendar-days "${{ inputs.lookback_calendar_days || '365' }}" \
-            --minimum-sessions "${{ inputs.minimum_sessions || '160' }}" \
-            --max-holding-sessions "${{ inputs.max_holding_sessions || '5' }}"
+            --lookback-calendar-days "${LOOKBACK_DAYS:-365}" \
+            --minimum-sessions "${MINIMUM_SESSIONS:-160}" \
+            --max-holding-sessions "${MAX_HOLDING_SESSIONS:-5}"
       - name: Upload backtest report
         uses: actions/upload-artifact@v4
         with:
