@@ -10,10 +10,12 @@ class BacktestDiagnosticsTests(unittest.TestCase):
             "trades": [
                 {"r_multiple": 2.0, "signal_score": 65, "exit_reason": "2R target",
                  "signal_date": "2026-01-02", "entry": 100.0, "stop": 98.0,
-                 "entry_gap_pct": 0.5, "exit_open_gap_pct": 1.0},
+                 "entry_gap_pct": 0.5, "exit_open_gap_pct": 1.0,
+                 "instrument_type": "STK", "series": "EQ"},
                 {"r_multiple": -1.5, "signal_score": 40, "exit_reason": "gap through stop",
                  "signal_date": "2026-01-03", "entry": 100.0, "stop": 98.0,
-                 "entry_gap_pct": -24.0, "exit_open_gap_pct": -2.0},
+                 "entry_gap_pct": -24.0, "exit_open_gap_pct": -2.0,
+                 "instrument_type": "DEBT", "series": "GB"},
             ],
         }
         result = build_diagnostics(report)
@@ -26,6 +28,9 @@ class BacktestDiagnosticsTests(unittest.TestCase):
             result["trades_with_large_overnight_gap_for_manual_review"]["count"], 1
         )
         self.assertEqual(result["by_exit_reason"]["2R target"]["trade_count"], 1)
+        self.assertEqual(result["by_official_instrument_type"]["STK"]["trade_count"], 1)
+        self.assertEqual(result["by_official_instrument_type"]["DEBT"]["trade_count"], 1)
+        self.assertEqual(result["by_exchange_series"]["EQ"]["trade_count"], 1)
 
     def test_empty_report_is_safe(self):
         result = build_diagnostics({"trades": []})
