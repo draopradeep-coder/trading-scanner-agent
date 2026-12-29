@@ -24,9 +24,9 @@ def _simulate_exit(frame: pd.DataFrame, entry_index: int, entry: float,
         open_price = float(bar["Open"])
         low = float(bar["Low"])
         high = float(bar["High"])
-        if index == entry_index and open_price <= stop:
+        if open_price <= stop:
             return index, open_price, "gap through stop"
-        if index == entry_index and open_price >= target:
+        if open_price >= target:
             return index, open_price, "gap through target"
         stop_hit = low <= stop
         target_hit = high >= target
@@ -147,6 +147,7 @@ def walk_forward_swing_backtest(market_history: dict[str, pd.DataFrame],
             })
             next_available_index = exit_index + 1
 
+    trades.sort(key=lambda trade: (trade["exit_date"], trade["entry_date"], trade["security"]))
     values = [trade["r_multiple"] for trade in trades]
     wins = [value for value in values if value > 0]
     losses = [value for value in values if value < 0]
