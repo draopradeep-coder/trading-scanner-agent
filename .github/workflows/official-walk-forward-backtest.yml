@@ -62,6 +62,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: traderprp-official-eod-backtest
-          path: |\n            backtest_results.json\n            backtest_diagnostics.json
+          path: |
+            backtest_results.json
+            backtest_diagnostics.json
           if-no-files-found: error
           retention-days: 30
