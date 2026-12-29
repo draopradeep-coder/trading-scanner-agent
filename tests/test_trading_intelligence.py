@@ -1,0 +1,43 @@
+import unittest
+
+from trading_intelligence import enrich_research, market_regime
+
+
+class TradingIntelligenceTests(unittest.TestCase):
+    def test_market_regime_labels(self):
+        self.assertEqual(market_regime("Positive"), "Positive breadth")
+        self.assertEqual(market_regime("Negative"), "Negative breadth")
+        self.assertEqual(market_regime("Mixed"), "Mixed breadth")
+        self.assertEqual(market_regime("—"), "Unclassified")
+
+    def test_stronger_setup_scores_higher(self):
+        rows = [
+            {"Trend": "UP", "Breakout": True, "Volume ratio": 2.0,
+             "RSI": 58, "Risk/reward": 2.0, "Price": 105,
+             "_SMA20": 100, "Change %": 3.0},
+            {"Trend": "NOT CONFIRMED", "Breakout": False, "Volume ratio": 0.7,
+             "RSI": 43, "Risk/reward": 0.8, "Price": 98,
+             "_SMA20": 100, "Change %": -1.0},
+        ]
+        enriched = enrich_research(rows, "Positive")
+        self.assertGreater(enriched[0]["Research score"], enriched[1]["Research score"])
+        self.assertEqual(enriched[0]["Research stars"], 5)
+        self.assertIn("Breakout confirmation", enriched[0]["Entry research"])
+
+    def test_score_is_not_presented_as_probability(self):
+        row = {"Trend": "UP", "Breakout": True, "Volume ratio": 1.5,
+               "RSI": 60, "Risk/reward": 2, "Price": 101,
+               "_SMA20": 100, "Change %": 1}
+        result = enrich_research([row], "Mixed")[0]
+        self.assertIn("not win probability", result["Research basis"])
+        self.assertIn("correlations are not present", result["Research limitations"])
+        self.assertNotIn("Research score", row)  # input is not mutated
+
+    def test_missing_fields_are_safe(self):
+        result = enrich_research([{}])[0]
+        self.assertGreaterEqual(result["Research score"], 0)
+        self.assertLessEqual(result["Research score"], 100)
+
+
+if __name__ == "__main__":
+    unittest.main()
