@@ -1,0 +1,49 @@
+name: Official EOD Walk-Forward Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      lookback_calendar_days:
+        description: Calendar-day archive window
+        required: true
+        default: "365"
+      minimum_sessions:
+        description: Minimum official sessions per exchange
+        required: true
+        default: "160"
+      max_holding_sessions:
+        description: Maximum holding sessions
+        required: true
+        default: "5"
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run official NSE/BSE archive backtest
+        run: |
+          python scripts/run_official_backtest.py \
+            --lookback-calendar-days "${{ inputs.lookback_calendar_days }}" \
+            --minimum-sessions "${{ inputs.minimum_sessions }}" \
+            --max-holding-sessions "${{ inputs.max_holding_sessions }}"
+      - name: Upload backtest report
+        uses: actions/upload-artifact@v4
+        with:
+          name: traderprp-official-eod-backtest
+          path: backtest_results.json
+          if-no-files-found: error
+          retention-days: 30
