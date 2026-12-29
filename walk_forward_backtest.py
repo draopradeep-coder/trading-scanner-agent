@@ -15,8 +15,7 @@ import pandas as pd
 def _simulate_exit(frame: pd.DataFrame, entry_index: int, entry: float,
                    stop: float, target: float, max_holding_sessions: int):
     """Return (exit_index, exit_price, reason); resolve same-bar ambiguity conservatively."""
-    risk = entry - stop
-    if risk <= 0 or entry_index >= len(frame):
+    if entry_index >= len(frame):
         return None
     end = min(len(frame), entry_index + max(1, int(max_holding_sessions)))
     for index in range(entry_index, end):
