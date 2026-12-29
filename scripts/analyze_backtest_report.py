@@ -38,7 +38,14 @@ def build_diagnostics(report):
         if entry > 0 and stop > 0:
             risk_pct.append((entry - stop) / entry * 100)
 
-    no_gap = [
+    # A large overnight price jump may be a genuine market gap or an unadjusted
+    # corporate action. Flag it for review; never silently delete it from results.
+    suspicious_gap = [
+        trade for trade in trades
+        if abs(float(trade.get("entry_gap_pct") or 0)) >= 20
+        or abs(float(trade.get("exit_open_gap_pct") or 0)) >= 20
+    ]
+    no_gap_exit_sensitivity = [
         trade for trade in trades
         if not str(trade.get("exit_reason", "")).startswith("gap through")
     ]
@@ -62,7 +69,17 @@ def build_diagnostics(report):
             )
         },
         "overall": summarize(trades),
-        "excluding_gap_exits": summarize(no_gap),
+        "gap_exit_sensitivity_only_not_a_realistic_result": summarize(no_gap_exit_sensitivity),
+        "overnight_gap_flag_threshold_pct": 20,
+        "trades_with_large_overnight_gap_for_manual_review": {
+            "count": len(suspicious_gap),
+            "summary": summarize(suspicious_gap),
+            "examples": sorted(
+                suspicious_gap,
+                key=lambda item: abs(float(item.get("r_multiple", 0))),
+                reverse=True,
+            )[:50],
+        },
         "by_signal_score": {key: summarize(value) for key, value in sorted(by_score.items())},
         "by_exit_reason": {key: summarize(value) for key, value in sorted(by_exit.items())},
         "by_signal_month": {key: summarize(value) for key, value in sorted(by_month.items())},
@@ -75,7 +92,9 @@ def build_diagnostics(report):
             "Gross returns; transaction costs, taxes, spread and market impact are excluded.",
             "Each security is simulated independently; this is not a portfolio-capital backtest.",
             "Official bhavcopy OHLCV is not corporate-action adjusted by this research script.",
-            "Extreme R outliers require manual data-quality and corporate-action review.",
+            "Large overnight gaps (absolute 20% or more) are flagged, not assumed to be corporate actions.",
+            "The no-gap-exit figure is sensitivity analysis only and is not a realistic tradable result.",
+            "Extreme R outliers and large overnight gaps require manual data-quality and corporate-action review.",
         ],
     }
 
@@ -92,7 +111,8 @@ def main():
     )
     print(json.dumps({
         "overall": diagnostics["overall"],
-        "excluding_gap_exits": diagnostics["excluding_gap_exits"],
+        "gap_exit_sensitivity_only": diagnostics["gap_exit_sensitivity_only_not_a_realistic_result"],
+        "large_overnight_gap_count": diagnostics["trades_with_large_overnight_gap_for_manual_review"]["count"],
         "extreme_outlier_examples": len(diagnostics["extreme_r_examples_abs_over_5"]),
     }, indent=2))
 
