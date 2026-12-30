@@ -1,0 +1,32 @@
+name: Mobile API tests
+
+on:
+  pull_request:
+    paths:
+      - "api/**"
+      - "snapshot_adapter.py"
+      - "scanner_engine.py"
+      - ".github/workflows/mobile-api.yml"
+  push:
+    branches:
+      - "feature/native-android-app"
+    paths:
+      - "api/**"
+      - "snapshot_adapter.py"
+      - "scanner_engine.py"
+      - ".github/workflows/mobile-api.yml"
+
+jobs:
+  test-api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r api/requirements.txt pytest httpx
+      - name: Test mobile API
+        run: pytest -q api/test_main.py

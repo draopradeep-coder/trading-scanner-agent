@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: traderprp-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /v1/health
+    autoDeploy: false
