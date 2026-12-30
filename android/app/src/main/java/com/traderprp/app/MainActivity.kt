@@ -143,6 +143,8 @@ private fun TraderPrpHome(
     loadSnapshot: suspend () -> SnapshotData
 ) {
     var snapshotData by remember { mutableStateOf<SnapshotData?>(null) }
+    var selectedKind by remember { mutableStateOf("intraday") }
+    var selectedBudget by remember { mutableStateOf<String?>(null) }
     val meta = snapshotData?.meta
     val rows = remember(snapshotData, selectedKind, selectedBudget) {
         val data = snapshotData
@@ -163,8 +165,6 @@ private fun TraderPrpHome(
             filtered.take(10)
         }
     }
-    var selectedKind by remember { mutableStateOf("intraday") }
-    var selectedBudget by remember { mutableStateOf<String?>(null) }
     var selectedPage by remember { mutableStateOf("Home") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
