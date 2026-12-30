@@ -313,10 +313,10 @@ private fun TraderPrpHome(
                         Text("Trade plans", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             ChoiceButton("INTRADAY", selectedKind == "intraday", Modifier.weight(1f)) {
-                                selectedKind = "intraday"; selectedBudget = null; refresh("intraday", null)
+                                selectedKind = "intraday"; selectedBudget = null; Unit
                             }
                             ChoiceButton("SWING", selectedKind == "swing", Modifier.weight(1f)) {
-                                selectedKind = "swing"; selectedBudget = null; refresh("swing", null)
+                                selectedKind = "swing"; selectedBudget = null; Unit
                             }
                         }
                     }
@@ -327,15 +327,15 @@ private fun TraderPrpHome(
                                 selectedBudget = it; Unit
                             }
                             BudgetButton("Under ₹1,000", "under_1000", selectedBudget, Modifier.weight(1f)) {
-                                selectedBudget = it; refresh(selectedKind, it)
+                                selectedBudget = it; Unit
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BudgetButton("Under ₹2,000", "under_2000", selectedBudget, Modifier.weight(1f)) {
-                                selectedBudget = it; refresh(selectedKind, it)
+                                selectedBudget = it; Unit
                             }
                             BudgetButton("Above ₹2,000", "above_2000", selectedBudget, Modifier.weight(1f)) {
-                                selectedBudget = it; refresh(selectedKind, it)
+                                selectedBudget = it; Unit
                             }
                         }
                     }
