@@ -3,11 +3,9 @@ package com.traderprp.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -83,6 +81,14 @@ private data class SnapshotMeta(
     val universe: String
 )
 
+private data class SnapshotData(
+    val meta: SnapshotMeta,
+    val intraday: List<Recommendation>,
+    val swing: List<Recommendation>,
+    val intradayBudgetPool: List<Recommendation>,
+    val swingBudgetPool: List<Recommendation>
+)
+
 private data class DrawerEntry(val title: String, val emoji: String)
 
 private val drawerGroups = listOf(
@@ -124,10 +130,7 @@ class MainActivity : ComponentActivity() {
             )) {
                 TraderPrpHome(
                     apiBaseUrl = BuildConfig.API_BASE_URL,
-                    loadSnapshot = { fetchSnapshot(BuildConfig.API_BASE_URL) },
-                    loadRecommendations = { kind, budget ->
-                        fetchRecommendations(BuildConfig.API_BASE_URL, kind, budget)
-                    }
+                    loadSnapshot = { fetchSnapshot(BuildConfig.API_BASE_URL) }
                 )
             }
         }
@@ -137,11 +140,29 @@ class MainActivity : ComponentActivity() {
 @androidx.compose.runtime.Composable
 private fun TraderPrpHome(
     apiBaseUrl: String,
-    loadSnapshot: suspend () -> Pair<SnapshotMeta, List<Recommendation>>,
-    loadRecommendations: suspend (String, String?) -> List<Recommendation>
+    loadSnapshot: suspend () -> SnapshotData
 ) {
-    var meta by remember { mutableStateOf<SnapshotMeta?>(null) }
-    var rows by remember { mutableStateOf<List<Recommendation>>(emptyList()) }
+    var snapshotData by remember { mutableStateOf<SnapshotData?>(null) }
+    val meta = snapshotData?.meta
+    val rows = remember(snapshotData, selectedKind, selectedBudget) {
+        val data = snapshotData
+        if (data == null) emptyList() else {
+            val baseRows = when {
+                selectedKind == "intraday" && selectedBudget == null -> data.intraday
+                selectedKind == "swing" && selectedBudget == null -> data.swing
+                selectedKind == "intraday" -> data.intradayBudgetPool
+                else -> data.swingBudgetPool
+            }
+            val filtered = when (selectedBudget) {
+                "under_500" -> baseRows.filter { it.price.toPriceOrNull()?.let { price -> price < 500.0 } == true }
+                "under_1000" -> baseRows.filter { it.price.toPriceOrNull()?.let { price -> price < 1000.0 } == true }
+                "under_2000" -> baseRows.filter { it.price.toPriceOrNull()?.let { price -> price < 2000.0 } == true }
+                "above_2000" -> baseRows.filter { it.price.toPriceOrNull()?.let { price -> price > 2000.0 } == true }
+                else -> baseRows
+            }
+            filtered.take(10)
+        }
+    }
     var selectedKind by remember { mutableStateOf("intraday") }
     var selectedBudget by remember { mutableStateOf<String?>(null) }
     var selectedPage by remember { mutableStateOf("Home") }
@@ -150,7 +171,7 @@ private fun TraderPrpHome(
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
-    fun refresh(kind: String = selectedKind, budget: String? = selectedBudget) {
+    fun refresh() {
         if (apiBaseUrl.isBlank()) {
             error = "API address is not configured yet. The scanner and dashboard remain unchanged."
             return
@@ -163,13 +184,9 @@ private fun TraderPrpHome(
             loading = true
             error = null
             try {
-                val result = loadSnapshot()
-                meta = result.first
-                rows = if (kind == "intraday" && budget == null) result.second
-                    else loadRecommendations(kind, budget)
+                snapshotData = loadSnapshot()
             } catch (e: Exception) {
                 error = e.message ?: "Could not connect to the TraderPrp API."
-                rows = emptyList()
             } finally {
                 loading = false
             }
@@ -224,12 +241,12 @@ private fun TraderPrpHome(
                                         "Home", "Intraday plan" -> {
                                             selectedKind = "intraday"
                                             selectedBudget = null
-                                            refresh("intraday", null)
+                                            refresh()
                                         }
                                         "Swing plan" -> {
                                             selectedKind = "swing"
                                             selectedBudget = null
-                                            refresh("swing", null)
+                                            refresh()
                                         }
                                     }
                                     scope.launch { drawerState.close() }
@@ -307,7 +324,7 @@ private fun TraderPrpHome(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BudgetButton("Under ₹500", "under_500", selectedBudget, Modifier.weight(1f)) {
-                                selectedBudget = it; refresh(selectedKind, it)
+                                selectedBudget = it; Unit
                             }
                             BudgetButton("Under ₹1,000", "under_1000", selectedBudget, Modifier.weight(1f)) {
                                 selectedBudget = it; refresh(selectedKind, it)
@@ -402,7 +419,7 @@ private fun RecommendationCard(row: Recommendation) {
     }
 }
 
-private suspend fun fetchSnapshot(base: String): Pair<SnapshotMeta, List<Recommendation>> =
+private suspend fun fetchSnapshot(base: String): SnapshotData =
     withContext(Dispatchers.IO) {
         val json = getJson(base, "v1/snapshot")
         val coverage = json.optJSONObject("coverage") ?: JSONObject()
@@ -414,14 +431,19 @@ private suspend fun fetchSnapshot(base: String): Pair<SnapshotMeta, List<Recomme
             analysed = coverage.optString("analysed", "0"),
             universe = coverage.optString("universe", "0")
         )
-        meta to parseRecommendations(json.optJSONArray("intraday") ?: JSONArray())
+        SnapshotData(
+            meta = meta,
+            intraday = parseRecommendations(json.optJSONArray("intraday") ?: JSONArray()),
+            swing = parseRecommendations(json.optJSONArray("swing") ?: JSONArray()),
+            intradayBudgetPool = parseRecommendations(json.optJSONArray("intraday_budget_pool")
+                ?: json.optJSONArray("intraday") ?: JSONArray()),
+            swingBudgetPool = parseRecommendations(json.optJSONArray("swing_budget_pool")
+                ?: json.optJSONArray("swing") ?: JSONArray())
+        )
     }
 
-private suspend fun fetchRecommendations(base: String, kind: String, budget: String?): List<Recommendation> =
-    withContext(Dispatchers.IO) {
-        val query = "v1/recommendations?kind=$kind" + (budget?.let { "&budget=$it" } ?: "")
-        parseRecommendations(getJson(base, query).optJSONArray("recommendations") ?: JSONArray())
-    }
+private fun String.toPriceOrNull(): Double? =
+    replace(",", "").replace("₹", "").trim().toDoubleOrNull()
 
 private fun getJson(base: String, path: String): JSONObject {
     val connection = (URL(base.trimEnd('/') + "/" + path).openConnection() as HttpURLConnection)
